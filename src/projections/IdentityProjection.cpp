@@ -16,7 +16,8 @@ ProjectionResult IdentityProjection::project(
 		const Embedding& emb,
 		const Space& space,
 		const std::vector<int32_t>& figSize,
-		int32_t finalDim) const {
+		int32_t finalDim
+) const {
 	if (space.name() != "euclidean") {
 		throw ProjectionError("IdentityProjection::project: only Euclidean space is supported");
 	}

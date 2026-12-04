@@ -24,6 +24,8 @@ public:
 
         virtual int32_t dimension() const = 0;
 
+	virtual bool hasCartesianFrame() const { return false; }
+
         virtual ld dist(const Pt& a, const Pt& b) const = 0;  // метрика (в теории не обязательно пораждена нормой)
 
         virtual ld norm(const Pt& vec) const = 0;  // норма
@@ -31,6 +33,14 @@ public:
         virtual Pt logMap(const Pt& from, const Pt& to) const = 0;  // переводит to в касательное пространство к точке from
 
         virtual Pt expMap(const Pt& from, const Pt& tangent) const = 0;  // переводит точку tangent из касательного пространства к from обратно в многообразие
+
+        virtual Pt transport(const Pt& from, const Pt& to, const Pt& tangent) const = 0;
+
+	virtual ld tangentProd(
+		const Pt& at,
+		const Pt& u,
+		const Pt& v
+	) const = 0;
 
         virtual ld tangentNorm(const Pt& at, const Pt& tangent) const = 0;  // риманова норма касательного вектора tangent в точке at
 

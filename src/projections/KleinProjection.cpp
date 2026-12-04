@@ -50,7 +50,8 @@ ProjectionResult KleinProjection::project(
 		const Embedding& emb,
 		const Space& space,
 		const std::vector<int32_t>& figSize,
-		int32_t finalDim) const {
+		int32_t finalDim
+) const {
 	if (space.name() != "hyperbolic") {
 		throw ProjectionError("KleinProjection::project: only Hyperbolic space is supported");
 	}
@@ -128,9 +129,6 @@ std::vector<Pt> KleinProjection::toKleinCoords(const Embedding& emb, const Space
 			throw ProjectionError("KleinProjection::toKleinCoords: invalid hyperbolic point");
 		}
 		res[i] = hyperbolicSpace->toKlein(x);
-		if (norm(res[i]) > 1.0L - EPS_KLEIN) {
-			throw ProjectionError("KleinProjection::toKleinCoords: point is too close to Klein boundary");
-		}
 	}
 	return res;
 }
@@ -138,7 +136,8 @@ std::vector<Pt> KleinProjection::toKleinCoords(const Embedding& emb, const Space
 std::vector<Pt> KleinProjection::projectWithCamera(
 		const std::vector<Pt>& kleinCoords,
 		const std::vector<Pt>& camera,
-		ld radius) const {
+		ld radius
+) const {
 	std::vector<Pt> res(kleinCoords.size(), Pt(2, 0.0L));
 	for (size_t i = 0; i < kleinCoords.size(); i++) {
 		Pt point = {dot(camera[0], kleinCoords[i]), dot(camera[1], kleinCoords[i])};

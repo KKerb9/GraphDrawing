@@ -5,7 +5,8 @@ import os
 
 import matplotlib
 
-matplotlib.use("Agg")
+if __name__ == "__main__":
+        matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import networkx as nx
 
@@ -198,6 +199,7 @@ def parse_args():
                 description="Render graph layout from artist JSON output."
         )
         parser.add_argument("input", help="path to JSON produced by 'artist'")
+        parser.add_argument("--initial", action="store_true", help="draw the saved initial placement")
         parser.add_argument(
                 "--dataset",
                 default=folder + main_json,
@@ -244,8 +246,21 @@ def main():
                 dataset_path = None
 
         try:
-                g, pos = build_graph(result, dataset_path)
-                fig_size = get_fig_size(result, 2)
+                if args.initial:
+                        if "initialCoords" not in result or "initialNodes" not in result:
+                                raise ValueError("initial placement missing: generate the JSON with --storeInitial")
+                        result["nodes"] = result["initialNodes"]
+                draw_3d = args.initial and result.get("dimension") == 3
+                if draw_3d:
+                        from render3d import build_graph_3d, draw_graph_3d
+                        build = build_graph_3d
+                else:
+                        build = build_graph
+                if args.initial and result["nodes"] == []:
+                        g, pos = nx.Graph(), {}
+                else:
+                        g, pos = build(result, dataset_path)
+                fig_size = get_fig_size(result, 3 if draw_3d else 2)
         except ValueError as e:
                 print("error: " + str(e))
                 return 1
@@ -255,12 +270,16 @@ def main():
         else:
                 base_dir = os.path.dirname(args.input)
                 stem = os.path.splitext(os.path.basename(args.input))[0]
-                filename = stem + ".png"
+                filename = stem + ("_initial.png" if args.initial else ".png")
                 output_path = os.path.join(base_dir if base_dir else ".", filename)
 
-        title = graph_name + " (" + algo_name + ")"
+        label = "initial: " + result.get("initial_placement", "") if args.initial else algo_name
+        title = graph_name + " (" + label + ")"
         drawing_space = result.get("drawing_space", "euclidean")
-        draw_graph(g, pos, output_path, title, fig_size, drawing_space)
+        if draw_3d:
+                draw_graph_3d(g, pos, output_path, title, fig_size)
+        else:
+                draw_graph(g, pos, output_path, title, fig_size, drawing_space)
 
         print("saved PNG to " + output_path)
 

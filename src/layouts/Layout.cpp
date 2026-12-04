@@ -18,7 +18,7 @@ LayoutAlgorithmPtr createLayoutAlgorithm(const std::string& name) {
 		return std::make_unique<RandomLayout>();
 	} else if (name == "far") {
 		FaRInteractiveParams p = readFaRInteractiveParams(std::cin, std::cerr);
-		return std::make_unique<FruchtermanAndReingoldLayout>(p.iters, p.c);
+		return std::make_unique<FruchtermanAndReingoldLayout>(p.iters, p.c, p.solver, p.lbfgs, p.adam);
 	} else {
 		throw LayoutError("Unknown layout algorithm: " + name);
 	}

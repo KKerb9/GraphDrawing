@@ -17,8 +17,10 @@ source: ../../PROJECT_REPORT.md
 | `--graph <name>` | Имя графа в датасете. | `SmallGraph` |
 | `--algo <name>` | `random`, `far`. | `random` |
 | `--space <name>` | `euclidean`, `hyperbolic`, `spherical`. | `euclidean` |
-| `--borderPolicy <name>` | `default`. | `default` |
-| `--initial-placement <name>` | `zero`, `random`. | `zero` |
+| `--borderPolicy <name>` | `default`, `poly`. | `default` |
+| `--initial-placement <name>` | `zero`, `random`, `uniform`. | `zero` |
+| `--storeInitial` | Сохранить в JSON массив `initialCoords`: строка с индексом вершины содержит все `--dim` координат сразу после начальной расстановки. | Выключен |
+| `--debugLayout` | Сохранить силы последней итерации в `layoutDisp` и температуру `T` для `default`. При `adam` и `lbfgs` поле `T` равно `null`. | Выключен |
 | `--projection <name>` | `identity`, `orthogonal`, `poincare`, `kleinOrthogonal`, `kleinBestView`. | Автовыбор |
 | `--dim <n>` | Размерность вычислительного пространства. | `2` |
 | `--2d` | Итоговая размерность `2`. | Да |
@@ -79,13 +81,26 @@ printf '\n' | ./build/graph_drawing --graph SmallGraph --algo random --space hyp
 Для `far` строка может быть пустой или содержать:
 
 ```text
---C <number> --I <integer>
+--C <number> --I <integer> --solver <default|adam|lbfgs>
 ```
 
 | Параметр | Смысл | Default |
 |---|---|---|
 | `--C` | Множитель идеальной длины `k`. | `1.0` |
 | `--I` | Число итераций. | `100` |
+| `--solver` | Солвер FaR. Доступны `default`, `adam`, `lbfgs`. Для `lbfgs` нужна свободная граница `default`. | `default` |
+
+Параметры строки FaR для `--solver lbfgs`:
+
+| Параметр | Смысл | Default |
+|---|---|---|
+| `--history` | Максимум пар в истории, положительное целое. | `10` |
+| `--maxLineSearch` | Максимум проб энергии на один поиск шага, положительное целое. | `20` |
+| `--gradTol` | Неотрицательный порог RMS риманова градиента по вершинам. | `1e-6` |
+
+`--I` задаёт бюджет принятых шагов L-BFGS. В JSON объект `solverStats` записывается независимо от `--debugLayout`; его поля также доступны как столбцы результатов `runTest` и `runTests`. Подробности в [[08_Layout_Algorithms#Риманов L-BFGS|описании L-BFGS]].
+
+В ноутбуке выбор передаётся через `algoFlags=["--solver", "default", "--I", "200"]`.
 
 Пример FaR с default-строками:
 
@@ -96,7 +111,6 @@ printf '\n\n' | ./build/graph_drawing --graph LargeGraph --algo far --space hype
 ## Текущие CLI-несоответствия
 
 - `spherical` есть в списке config, но `createSpace` его не создает.
-- `poly` есть как ветка в `readBorderPolicyInteractiveParams`, но не входит в список допустимых policies и не создается фабрикой.
 - `--FS` не принимает несколько отдельных argv-токенов.
 - `Makefile run-test` использует устаревшую проекцию `euclidean`.
 

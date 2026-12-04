@@ -140,6 +140,7 @@ fig.savefig(..., dpi=180)
 | `bestRun(df)` | Возвращает строку с максимальным score как DataFrame. |
 | `setImageScore(df, run, score)` | Меняет ручную оценку только в DataFrame. |
 | `renderRun(repo, df, run, ...)` | Рендерит JSON запуска и возвращает `Path` PNG. |
+| `renderInitial(repo, df, run, ...)` | Рисует начальную расстановку из JSON запуска с `--storeInitial`. Принимает те же `pngPath` и `dataset`; по умолчанию возвращает путь к `<имя JSON>_initial.png`. |
 | `displayTwo(image1, image2, ...)` | Показывает рядом два PNG графов для визуального сравнения. |
 | `plotMetrics(df, metric, title=..., info=...)` | Line plot одной метрики либо сетка всех метрик с заголовком и блоком подписи. |
 

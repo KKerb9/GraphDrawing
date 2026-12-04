@@ -48,6 +48,20 @@ Pt EuclideanSpace::expMap(const Pt& from, const Pt& tangent) const {
         return from + tangent;
 }
 
+Pt EuclideanSpace::transport(const Pt&, const Pt&, const Pt& tangent) const {
+	return tangent;
+}
+
+ld EuclideanSpace::tangentProd(
+		const Pt&,
+		const Pt& u,
+		const Pt& v
+	) const {
+	ld uv = 0;
+	for (int32_t j = 0; j < _dim; ++j) uv += u[j] * v[j];
+	return uv;
+}
+
 ld EuclideanSpace::tangentNorm(const Pt& at, const Pt& tangent) const {
         if (!isValid(at) || !isValid(tangent)) throw SpaceError("tangentNorm: size != dim");
         return norm(tangent);
@@ -84,7 +98,8 @@ bool EuclideanSpace::areGeodesicSegmentsCrossing(
                 const Pt& a,
                 const Pt& b,
                 const Pt& c,
-                const Pt& d) const {
+                const Pt& d
+) const {
         if (_dim != 2) {
                 throw SpaceError("areGeodesicSegmentsCrossing: Euclidean dimension != 2");
         }

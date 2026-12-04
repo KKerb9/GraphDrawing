@@ -1,4 +1,5 @@
 #include "Config.h"
+#include <cmath>
 
 #include <cstdlib>
 #include <iomanip>
@@ -16,7 +17,7 @@ namespace gd {
 const std::vector<std::string> ALGO_NAMES = {"random", "far"};
 const std::vector<std::string> SPACE_NAMES = {"euclidean", "hyperbolic", "spherical"};
 const std::vector<std::string> BORDER_POLICY_NAMES = {"default", "poly"};
-const std::vector<std::string> INITIAL_PLACEMENT_NAMES = {"zero", "random"};
+const std::vector<std::string> INITIAL_PLACEMENT_NAMES = {"zero", "random", "uniform"};
 const std::vector<std::string> PROJECTION_NAMES = {"identity", "orthogonal", "poincare", "kleinOrthogonal", "kleinBestView"};
 
 bool contains(const std::vector<std::string>& list, const std::string& s) {
@@ -31,7 +32,7 @@ void printHelp() {
 	std::cerr << "\t--graph <name> (default: SmallGraph)\n";
 	std::cerr << "\t--algo <name> (";
 	for (const auto& n : ALGO_NAMES) std::cerr << n << ", ";
-	std::cerr << "; default: random; far = Fruchterman-Reingold, prompts for ITERS/C on stdin)\n";
+	std::cerr << "; default: random; far = Fruchterman-Reingold, prompts for ITERS/C/solver on stdin)\n";
 	std::cerr << "\t--space <name> (";
 	for (const auto& n : SPACE_NAMES) std::cerr << n << ", ";
 	std::cerr << "; default: euclidean)\n";
@@ -41,6 +42,8 @@ void printHelp() {
 	std::cerr << "\t--initial-placement <name> (";
 	for (const auto& n : INITIAL_PLACEMENT_NAMES) std::cerr << n << ", ";
 	std::cerr << "; default: zero)\n";
+	std::cerr << "\t--debugLayout include final iteration temperature and forces in the output JSON\n";
+	std::cerr << "\t--storeInitial include coordinates before layout in the output JSON\n";
 	std::cerr << "\t--projection <name> (";
 	for (const auto& n : PROJECTION_NAMES) std::cerr << n << ", ";
 	std::cerr << "; default: poincare for H2, otherwise identity or orthogonal)\n";
@@ -53,7 +56,7 @@ void printHelp() {
 	std::cerr << "\t--dataset <path> (default: samples/dataset.json)\n";
 	std::cerr << "\t--output <path> (default: out/<graph>_<algo>.json)\n";
 	std::cerr << "\t--help\n";
-	std::cerr << "--algo far: one line after start: --C x --I n or empty = defaults (FigSize via --FS)\n";
+	std::cerr << "--algo far: one line after start: --C x --I n --solver default|adam|lbfgs (adam: --lr 0.001 --lrSchedule constant|timeDecay|cosine|oneCycle, --s0, --minRatio, --peakFraction; lbfgs: --history 10 --maxLineSearch 20 --gradTol 1e-6) or empty = defaults (FigSize via --FS)\n";
 }
 
 constexpr int32_t kDefaultFaRIters = 100;
@@ -139,6 +142,10 @@ Config parseArgs(int argc, char** argv) {
 		} else if (arg == "--initial-placement") {
 			if (i + 1 >= argc) throw ConfigError("--initial-placement requires a value");
 			cfg.initialPlacementName = argv[++i];
+		} else if (arg == "--debugLayout") {
+			cfg.debugLayout = true;
+		} else if (arg == "--storeInitial") {
+			cfg.storeInitial = true;
 		} else if (arg == "--projection") {
 			if (i + 1 >= argc) throw ConfigError("--projection requires a value");
 			cfg.projectionName = argv[++i];
@@ -241,42 +248,101 @@ Config parseArgs(int argc, char** argv) {
 	return cfg;
 }
 
+static AdamSchedule parseAdamSchedule(const std::string& value) {
+	if (value == "constant") return AdamSchedule::Constant;
+	if (value == "timeDecay") return AdamSchedule::TimeDecay;
+	if (value == "cosine") return AdamSchedule::Cosine;
+	if (value == "oneCycle") return AdamSchedule::OneCycle;
+	throw ConfigError("FaR: unknown --lrSchedule '" + value + "'");
+}
+
 // используется в фабрике при создании
 FaRInteractiveParams readFaRInteractiveParams(std::istream& in, std::ostream& out) {
-	out << "FaR (--C --I), empty = defaults: " << std::flush;
+	out << "FaR (--C --I --solver; adam: --lr --lrSchedule --s0 --minRatio --peakFraction; lbfgs: --history --maxLineSearch --gradTol), empty = defaults: " << std::flush;
 	std::string line;
 	if (!std::getline(in, line)) {
 		throw ConfigError("FaR: EOF");
 	}
 
-	int32_t iters = kDefaultFaRIters;
-	long double c = kDefaultFaRC;
-
-	if (line.empty()) {
-		return FaRInteractiveParams{iters, c};
-	}
+	FaRInteractiveParams params{kDefaultFaRIters, kDefaultFaRC};
+	bool hasLBFGSOptions = false;
+	bool hasAdamOptions = false, hasS0 = false, hasMinRatio = false, hasPeakFraction = false;
 
 	std::istringstream ls(line);
 	std::string flag;
 	while (ls >> flag) {
-		if (flag != "--C" && flag != "--I") {
-			throw ConfigError("FaR: expected --C / --I, got: " + flag);
+		const bool lbfgsOption = flag == "--history" || flag == "--maxLineSearch" || flag == "--gradTol";
+		const bool adamOption = flag == "--lr" || flag == "--lrSchedule" || flag == "--s0"
+			|| flag == "--minRatio" || flag == "--peakFraction";
+		if (!lbfgsOption && !adamOption && flag != "--C" && flag != "--I" && flag != "--solver") {
+			throw ConfigError("FaR: unknown option: " + flag);
 		}
 		std::string val;
-		if (!(ls >> val)) {
+		if (!(ls >> std::quoted(val))) {
 			throw ConfigError("FaR: value after " + flag);
 		}
+		if (adamOption) hasAdamOptions = true;
+		if (flag == "--lrSchedule") {
+			params.adam.schedule = parseAdamSchedule(val);
+			continue;
+		}
+		if (flag == "--solver") {
+			if (val != "default" && val != "adam" && val != "lbfgs") {
+				throw ConfigError("FaR: unknown solver '" + val + "' (expected default, adam or lbfgs)");
+			}
+			params.solver = val;
+			continue;
+		}
 		try {
-			if (flag == "--C") {
-				c = std::stold(val);
+			if (lbfgsOption) {
+				hasLBFGSOptions = true;
+				size_t parsed = 0;
+				if (flag == "--gradTol") {
+					auto tol = std::stold(val, &parsed);
+					if (tol < 0 || !std::isfinite(tol)) throw ConfigError(flag);
+					params.lbfgs.gradTol = tol;
+				} else {
+					int value = std::stoi(val, &parsed);
+					if (value < 1) throw ConfigError(flag);
+					if (flag == "--history") params.lbfgs.history = value;
+					else params.lbfgs.maxLineSearch = value;
+				}
+				if (parsed != val.size()) throw ConfigError(flag);
+			} else if (adamOption) {
+				size_t parsed = 0;
+				const auto value = std::stold(val, &parsed);
+				if (parsed != val.size() || !std::isfinite(value)) throw ConfigError(flag);
+				if (flag == "--minRatio") {
+					if (value < 0 || value > 1) throw ConfigError(flag);
+					params.adam.minRatio = value;
+					hasMinRatio = true;
+				} else if (flag == "--peakFraction") {
+					if (value <= 0 || value >= 1) throw ConfigError(flag);
+					params.adam.peakFraction = value;
+					hasPeakFraction = true;
+				} else {
+					if (value <= 0) throw ConfigError(flag);
+					if (flag == "--s0") {
+						params.adam.s0 = value;
+						hasS0 = true;
+					} else params.adam.lr = value;
+				}
+			} else if (flag == "--C") {
+				params.c = std::stold(val);
 			} else {
-				iters = static_cast<int32_t>(std::stol(val));
+				params.iters = static_cast<int32_t>(std::stol(val));
 			}
 		} catch (const std::exception&) {
 			throw ConfigError("FaR: bad number (" + flag + ")");
 		}
 	}
-	return FaRInteractiveParams{iters, c};
+	if (hasAdamOptions && params.solver != "adam") throw ConfigError("FaR: Adam options require --solver adam");
+	if (hasS0 && params.adam.schedule != AdamSchedule::TimeDecay) throw ConfigError("FaR: --s0 requires timeDecay");
+	if (hasMinRatio && params.adam.schedule != AdamSchedule::Cosine && params.adam.schedule != AdamSchedule::OneCycle)
+		throw ConfigError("FaR: --minRatio requires cosine or oneCycle");
+	if (hasPeakFraction && params.adam.schedule != AdamSchedule::OneCycle) throw ConfigError("FaR: --peakFraction requires oneCycle");
+	if (hasLBFGSOptions && params.solver != "lbfgs") throw ConfigError("FaR: L-BFGS options require --solver lbfgs");
+	return params;
 }
 
 // используется в фабрике при создании
@@ -284,7 +350,8 @@ BorderPolicyInteractiveParams readBorderPolicyInteractiveParams(
 	const std::string& borderPolicyName,
 	int32_t dim,
 	std::istream& in,
-	std::ostream& out) {
+	std::ostream& out
+) {
 	out << "BorderPolicy " << borderPolicyName << " params, empty = defaults: " << std::flush;
 	std::string line;
 	if (!std::getline(in, line)) {

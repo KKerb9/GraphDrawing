@@ -10,11 +10,9 @@ namespace gd {
 
 namespace {
 
-constexpr int32_t kDefaultPolySide = 20;
-
 std::vector<int32_t> makeFigSize(const BorderPolicyInteractiveParams& params, int32_t dim) {
 	if (params.sideSizes.empty()) {
-		return std::vector<int32_t>(dim, kDefaultPolySide);
+		return std::vector<int32_t>(dim, kDefaultPlacementSide);
 	}
 	if (static_cast<int32_t>(params.sideSizes.size()) != dim) {
 		throw BorderPolicyError("PolyBorderPolicy: sideSizes size != dim");
@@ -56,7 +54,8 @@ Pt PolyBorderPolicy::randomPoint(const Space& space) const {
 	for (int32_t i = 0; i < _dim; i++) {
 		std::uniform_real_distribution<ld> dist(
 			-static_cast<ld>(_figSize[i]) / 2.0L,
-			static_cast<ld>(_figSize[i]) / 2.0L);
+			static_cast<ld>(_figSize[i]) / 2.0L
+		);
 		res[i] = dist(_rng);
 	}
 	return res;
@@ -64,6 +63,13 @@ Pt PolyBorderPolicy::randomPoint(const Space& space) const {
 
 ld PolyBorderPolicy::domainVolume(const Space& space) const {
 	return space.volume(_figSize);
+}
+
+std::vector<int32_t> PolyBorderPolicy::placementSideSizes(const Space& space) const {
+	if (space.dimension() != _dim) {
+		throw BorderPolicyError("PolyBorderPolicy: space dimension mismatch");
+	}
+	return _figSize;
 }
 
 } // namespace gd

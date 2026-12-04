@@ -68,6 +68,7 @@ source: ../../PROJECT_REPORT.md
 9. `volume`
 10. `areGeodesicSegmentsCrossing`
 11. `isValid`
+12. `transport(from,to,tangent)` для геодезического переноса по [[04_Space_Interface#Параллельный перенос|контракту Space]].
 
 Затем добавить его в:
 

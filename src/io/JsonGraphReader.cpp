@@ -32,7 +32,8 @@ std::string readFileToString(const std::string& path) {
 	}
 	if (buf.size() >= 3 && static_cast<unsigned char>(buf[0]) == 0xEF
 	    && static_cast<unsigned char>(buf[1]) == 0xBB
-	    && static_cast<unsigned char>(buf[2]) == 0xBF) {
+	    && static_cast<unsigned char>(buf[2]) == 0xBF
+	) {
 		buf.erase(0, 3);
 	}
 	return buf;
@@ -48,12 +49,14 @@ std::int64_t jsonIntegerValue(const nlohmann::json& j) {
 			static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
 		if (u > max64) {
 			throw JsonGraphReaderError(
-				"readGraphByName: integer out of signed 64-bit range");
+				"readGraphByName: integer out of signed 64-bit range"
+			);
 		}
 		return static_cast<std::int64_t>(u);
 	}
 	throw JsonGraphReaderError(
-		"readGraphByName: expected JSON integer vertex id");
+		"readGraphByName: expected JSON integer vertex id"
+	);
 }
 
 void ensureInt32VertexId(std::int64_t id, const char* context) {
@@ -61,16 +64,20 @@ void ensureInt32VertexId(std::int64_t id, const char* context) {
 		throw JsonGraphReaderError(std::string(context) + ": negative vertex id");
 	}
 	if (id > static_cast<std::int64_t>(
-		    std::numeric_limits<int32_t>::max())) {
+		    std::numeric_limits<int32_t>::max()
+	)
+	) {
 		throw JsonGraphReaderError(std::string(context)
-					   + ": vertex id too large for int32");
+					   + ": vertex id too large for int32"
+		);
 	}
 }
 
 std::pair<int32_t, int32_t> parseEdgePair(const nlohmann::json& edge) {
 	if (!edge.is_array() || edge.size() != 2) {
 		throw JsonGraphReaderError(
-			"readGraphByName: each edge must be a pair [u, v]");
+			"readGraphByName: each edge must be a pair [u, v]"
+		);
 	}
 	const std::int64_t u0 = jsonIntegerValue(edge[0]);
 	const std::int64_t v0 = jsonIntegerValue(edge[1]);
@@ -85,7 +92,8 @@ int32_t vertexCountFromEntry(const nlohmann::json& entry) {
 	if (entry.contains("nodes")) {
 		if (!entry["nodes"].is_array()) {
 			throw JsonGraphReaderError(
-				"readGraphByName: \"nodes\" must be a JSON array");
+				"readGraphByName: \"nodes\" must be a JSON array"
+			);
 		}
 		for (const auto& node : entry["nodes"]) {
 			const std::int64_t id = jsonIntegerValue(node);
@@ -104,9 +112,12 @@ int32_t vertexCountFromEntry(const nlohmann::json& entry) {
 		return 0;
 	}
 	if (maxId == static_cast<std::int64_t>(
-		    std::numeric_limits<int32_t>::max())) {
+		    std::numeric_limits<int32_t>::max()
+	)
+	) {
 		throw JsonGraphReaderError(
-			"readGraphByName: vertex id range overflow (max int32)");
+			"readGraphByName: vertex id range overflow (max int32)"
+		);
 	}
 	return static_cast<int32_t>(maxId + 1);
 }
@@ -137,7 +148,8 @@ Graph JsonGraphReader::readGraphByName(const std::string& graphName) const {
 		}
 		auto it = item.find("name");
 		if (it != item.end() && it->is_string()
-		    && it->get<std::string>() == graphName) {
+		    && it->get<std::string>() == graphName
+		) {
 			entry = &item;
 			break;
 		}
@@ -149,7 +161,8 @@ Graph JsonGraphReader::readGraphByName(const std::string& graphName) const {
 
 	if (!(*entry).contains("edges") || !(*entry)["edges"].is_array()) {
 		throw JsonGraphReaderError(
-			"readGraphByName: graph entry must contain \"edges\" array");
+			"readGraphByName: graph entry must contain \"edges\" array"
+		);
 	}
 
 	int32_t n = vertexCountFromEntry(*entry);

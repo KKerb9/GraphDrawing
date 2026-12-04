@@ -3,25 +3,34 @@
 #include <cstdint>
 #include <vector>
 
-#include "Layout.h"
+#include "FaRSolver.h"
 
 namespace gd {
 
 class FruchtermanAndReingoldLayout : public LayoutAlgorithm {
 public:
 	FruchtermanAndReingoldLayout();
-        FruchtermanAndReingoldLayout(int32_t ITERS, ld C);
+	FruchtermanAndReingoldLayout(int32_t iters, ld c);
+	FruchtermanAndReingoldLayout(
+	int32_t iters,
+	ld c,
+	const std::string& solverName,
+	const LBFGSOptions& options = {},
+	const AdamOptions& adam = {}
+);
 
-        void computeLayout(
+        std::optional<SolverStats> computeLayout(
 		Embedding& emb,
 		const Space& space,
-		const BorderPolicy& borderPolicy
+		const BorderPolicy& borderPolicy,
+		LayoutDebug* debug = nullptr
 	) const override;
 
         void computeLayoutTest(
                 Embedding& emb,
                 const Space& space,
-                const BorderPolicy& borderPolicy
+                const BorderPolicy& borderPolicy,
+                LayoutDebug* debug = nullptr
         ) const;
 
         void computeLayoutEuclideanOld(
@@ -32,6 +41,7 @@ public:
 private:
 	int32_t ITERS;
 	ld C;
+	std::shared_ptr<const FaRSolver> solver;
 };
 
 } // namespace gd

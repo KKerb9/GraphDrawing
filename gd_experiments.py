@@ -5,6 +5,7 @@ import math
 import subprocess
 import sys
 import tempfile
+from time import perf_counter
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator, Optional, Tuple, Union
 
@@ -71,15 +72,21 @@ def binaryPath(repo: Path) -> Path:
 	return repo / "build" / "graph_drawing"
 
 
-def compileGd(repo: Path, buildDir: str = "build") -> None:
+def compileGd(repo: Path, buildDir: str = "build", buildType: Optional[str] = None) -> None:
 	"""Конфигурирует и собирает CMake-проект.
 
 	Аргумент `repo` задаёт корень репозитория, а `buildDir` — имя или путь
-	к каталогу CMake относительно него.
+	к каталогу CMake относительно него. `buildType` задаёт тип сборки CMake.
 	"""
 	buildPath = repo / buildDir
 	buildPath.mkdir(parents=True, exist_ok=True)
-	subprocess.run(["cmake", "-S", str(repo), "-B", str(buildPath)], cwd=repo, check=True)
+	command = ["cmake", "-S", str(repo), "-B", str(buildPath)]
+	if buildType is not None:
+		command.append(f"-DCMAKE_BUILD_TYPE={buildType}")
+		jsonDir = repo / "build" / "_deps" / "nlohmann_json-install" / "share" / "cmake" / "nlohmann_json"
+		if jsonDir.is_dir():
+			command.append(f"-Dnlohmann_json_DIR={jsonDir}")
+	subprocess.run(command, cwd=repo, check=True)
 	subprocess.run(["cmake", "--build", str(buildPath)], cwd=repo, check=True)
 
 
@@ -205,6 +212,7 @@ def runTest(
 	*,
 	algoFlags: Optional[FlagValues] = None,
 	borderFlags: Optional[FlagValues] = None,
+	binary: Optional[Union[str, Path]] = None,
 ) -> pd.DataFrame:
 	"""Выполняет один запуск graph_drawing и возвращает его результат в DataFrame.
 
@@ -212,7 +220,8 @@ def runTest(
 	`borderFlags` — такие же списки для второй и первой строки stdin.
 	Dict остаётся доступным только для совместимости со старым кодом.
 	Результат всегда содержит одну строку с метриками, путями, stdout/stderr
-	и копиями применённых списков. Координаты и рёбра остаются в JSON по `jsonPath`.
+	и копиями применённых списков. processSeconds — время работы процесса в секундах. Координаты и рёбра остаются в JSON по `jsonPath`.
+	`binary` позволяет использовать другую сборку вместо `build/graph_drawing`.
 	"""
 	currentFlags = copyFlags(flags)
 	currentAlgoFlags = None if algoFlags is None else copyFlags(algoFlags)
@@ -220,22 +229,26 @@ def runTest(
 	borderLine = stdinLine(currentFlags, currentBorderFlags, "border")
 	algoLine = stdinLine(currentFlags, currentAlgoFlags, "algo")
 	stdin = None if borderLine is None and algoLine is None else (borderLine or "") + (algoLine or "")
-	command = [str(binaryPath(repo))] + flagsToArgv(currentFlags)
+	command = [str(binary if binary is not None else binaryPath(repo))] + flagsToArgv(currentFlags)
+	started = perf_counter()
 	if stdin is None:
 		process = subprocess.run(command, cwd=repo, capture_output=True, text=True, stdin=subprocess.DEVNULL)
 	else:
 		process = subprocess.run(command, cwd=repo, capture_output=True, text=True, input=stdin)
+	processSeconds = perf_counter() - started
 
 	jsonPath = outputJsonPath(repo, currentFlags)
 	data: Dict[str, Any] = {}
-	if jsonPath.is_file():
+	if process.returncode == 0 and jsonPath.is_file():
 		with open(jsonPath, encoding="utf-8") as f:
 			data = json.load(f)
 	metrics = data.get("metrics", {})
 	row = {key: metrics.get(key, np.nan) for key in metricKeys}
+	row.update(data.get("solverStats", {}))
 	row.update({
 		"run": 1,
 		"returnCode": process.returncode,
+		"processSeconds": processSeconds,
 		"stdout": process.stdout or "",
 		"stderr": process.stderr or "",
 		"jsonPath": str(jsonPath),
@@ -245,7 +258,8 @@ def runTest(
 		"flags": currentFlags,
 		"algoFlags": currentAlgoFlags,
 		"borderFlags": currentBorderFlags,
-	})
+	}
+	)
 	return pd.DataFrame([row])
 
 
@@ -351,6 +365,7 @@ def runTests(
 	algoFlagsForRun: Optional[Callable[[range], Iterable[FlagValues]]] = None,
 	borderFlags: Optional[FlagValues] = None,
 	borderFlagsForRun: Optional[Callable[[range], Iterable[FlagValues]]] = None,
+	binary: Optional[Union[str, Path]] = None,
 ) -> pd.DataFrame:
 	"""Выполняет `n` запусков и собирает все исходные результаты в DataFrame.
 
@@ -362,6 +377,7 @@ def runTests(
 	Неизменный датасет читается один раз; C++ получает временный файл выбранного
 	графа. В `flags` результата остаётся исходный датасет для повторного запуска.
 	Временные файлы удаляются при завершении серии, в том числе при исключении.
+	`binary` позволяет выбрать бинарь для всех запусков серии.
 	"""
 	if n <= 0:
 		raise ValueError("runTests: n must be positive")
@@ -386,7 +402,10 @@ def runTests(
 			runFlags = copyFlags(currentFlags)
 			if dataset is not None:
 				setFlagValue(runFlags, "--dataset", str(dataset))
-			res = runTest(repo, runFlags, algoFlags=currentAlgoFlags, borderFlags=currentBorderFlags)
+			kwargs = {"algoFlags": currentAlgoFlags, "borderFlags": currentBorderFlags}
+			if binary is not None:
+				kwargs["binary"] = binary
+			res = runTest(repo, runFlags, **kwargs)
 			res.at[res.index[0], "flags"] = currentFlags
 			res.loc[:, "run"] = i + 1
 			runs.append(res)
@@ -460,18 +479,54 @@ def renderRun(
 	когда для визуализации требуется исходный датасет. DataFrame и JSON не
 	изменяются. Возвращаемый `Path` можно сразу передать в `displayTwo`.
 	"""
+	return _renderRun(repo, df, run, pngPath, dataset, initial=False)
+
+
+def renderInitial(
+	repo: Path,
+	df: pd.DataFrame,
+	run: int,
+	*,
+	pngPath: Optional[Union[str, Path]] = None,
+	dataset: Optional[str] = None,
+) -> Path:
+	"""Рисует начальную расстановку запуска с --storeInitial в <имя JSON>_initial.png."""
+	return _renderRun(repo, df, run, pngPath, dataset, initial=True)
+
+
+# Совместимость с прежним именем в ноутбуках.
+renredInitial = renderInitial
+
+
+def _renderRun(
+	repo: Path,
+	df: pd.DataFrame,
+	run: int,
+	pngPath: Optional[Union[str, Path]],
+	dataset: Optional[str],
+	*,
+	initial: bool,
+) -> Path:
+	"""Сохраняет начальную или итоговую раскладку выбранного запуска в PNG и возвращает путь."""
 	rows = df.index[df["run"] == run]
 	if len(rows) != 1:
-		raise ValueError("renderRun: run not found or not unique")
+		operation = "renderInitial" if initial else "renderRun"
+		raise ValueError(f"{operation}: run not found or not unique")
 	rowIndex = rows[0]
+	if "returnCode" in df and df.at[rowIndex, "returnCode"] != 0:
+		message = df.at[rowIndex, "stderr"] if "stderr" in df else ""
+		raise RuntimeError(f"graph_drawing failed for run {run}: {message}")
 	jsonPath = Path(df.at[rowIndex, "jsonPath"])
 	if pngPath is None:
-		resolvedPngPath = jsonPath.parent / f"{jsonPath.stem}.png"
+		suffix = "_initial.png" if initial else ".png"
+		resolvedPngPath = jsonPath.parent / f"{jsonPath.stem}{suffix}"
 	else:
 		resolvedPngPath = Path(pngPath)
 		if not resolvedPngPath.is_absolute():
 			resolvedPngPath = repo / resolvedPngPath
 	args = [sys.executable, str(repo / "render.py"), str(jsonPath), "-o", str(resolvedPngPath)]
+	if initial:
+		args.append("--initial")
 	if dataset is not None:
 		args += ["--dataset", str(dataset)]
 	subprocess.run(args, cwd=repo, check=True)

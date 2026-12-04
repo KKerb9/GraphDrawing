@@ -16,9 +16,14 @@ std::string BorderPolicy::name() const {
 	return _name;
 }
 
+std::vector<int32_t> BorderPolicy::placementSideSizes(const Space& space) const {
+	return std::vector<int32_t>(space.dimension(), kDefaultPlacementSide);
+}
+
 DefaultBorderPolicy::DefaultBorderPolicy(
 		const BorderPolicyInteractiveParams& params,
-		uint32_t seed)
+		uint32_t seed
+)
 	: BorderPolicy("default"), _rng(seed) {
 	(void)params;
 }
@@ -34,7 +39,8 @@ Pt DefaultBorderPolicy::normalizePoint(const Space& space, const Pt& point) cons
 Pt DefaultBorderPolicy::randomPoint(const Space& space) const {
 	int32_t dim = space.dimension();
 	Pt p(dim, 0.0L);
-	std::uniform_real_distribution<ld> dist(-10.0L, 10.0L);
+	constexpr ld halfSide = kDefaultPlacementSide / 2.0L;
+	std::uniform_real_distribution<ld> dist(-halfSide, halfSide);
 	for (int32_t i = 0; i < dim; i++) {
 		p[i] = dist(_rng);
 	}

@@ -23,7 +23,8 @@ public:
 	virtual void computeInitial(
 		Embedding& emb,
 		const Space& space,
-		const BorderPolicy& borderPolicy) const = 0;
+		const BorderPolicy& borderPolicy
+	) const = 0;
 };
 
 class ZeroInitialPlacement final : public InitialPlacementStrategy {
@@ -33,7 +34,8 @@ public:
 	void computeInitial(
 		Embedding& emb,
 		const Space& space,
-		const BorderPolicy& borderPolicy) const override;
+		const BorderPolicy& borderPolicy
+	) const override;
 };
 
 class RandomInitialPlacement final : public InitialPlacementStrategy {
@@ -43,7 +45,19 @@ public:
 	void computeInitial(
 		Embedding& emb,
 		const Space& space,
-		const BorderPolicy& borderPolicy) const override;
+		const BorderPolicy& borderPolicy
+	) const override;
+};
+
+class UniformInitialPlacement final : public InitialPlacementStrategy {
+public:
+	explicit UniformInitialPlacement() = default;
+
+	void computeInitial(
+		Embedding& emb,
+		const Space& space,
+		const BorderPolicy& borderPolicy
+	) const override;
 };
 
 using InitialPlacementStrategyPtr = std::unique_ptr<InitialPlacementStrategy>;

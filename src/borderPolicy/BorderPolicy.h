@@ -12,6 +12,8 @@
 
 namespace gd {
 
+inline constexpr int32_t kDefaultPlacementSide = 20;
+
 struct BorderPolicyInteractiveParams;
 
 class BorderPolicyError : public GraphDrawingError {
@@ -32,6 +34,9 @@ public:
 	virtual Pt normalizePoint(const Space& space, const Pt& point) const = 0;
 
 	virtual Pt randomPoint(const Space& space) const = 0;
+
+	// Positive side lengths of the axis-aligned initial placement box centered at zero.
+	virtual std::vector<int32_t> placementSideSizes(const Space& space) const;
 
 	virtual ld domainVolume(const Space& space) const = 0;
 

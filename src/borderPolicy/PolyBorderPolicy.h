@@ -23,6 +23,8 @@ public:
 
 	Pt randomPoint(const Space& space) const override;
 
+	std::vector<int32_t> placementSideSizes(const Space& space) const override;
+
 	ld domainVolume(const Space& space) const override;
 
 private:

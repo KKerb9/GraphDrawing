@@ -8,10 +8,13 @@ namespace gd {
 RandomLayout::RandomLayout()
 	: LayoutAlgorithm("random") {}
 
-void RandomLayout::computeLayout(
+std::optional<SolverStats> RandomLayout::computeLayout(
 		Embedding& emb,
 		const Space& space,
-		const BorderPolicy& borderPolicy) const {
+		const BorderPolicy& borderPolicy,
+		LayoutDebug* debug
+) const {
+        if (debug) *debug = {};
         const int32_t dim = space.dimension();
         
         if (emb.dimension() != dim) {
@@ -21,6 +24,7 @@ void RandomLayout::computeLayout(
         for (int32_t v = 0; v < static_cast<int32_t>(emb.size()); v++) {
                 emb.setPos(v, borderPolicy.randomPoint(space));
         }
+	return std::nullopt;
 }
 
 } // namespace gd
