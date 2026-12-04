@@ -6,6 +6,8 @@
 #include <vector>
 
 #include "../core/Errors.h"
+#include "../layouts/AdamOptions.h"
+#include "../layouts/LBFGSOptions.h"
 
 namespace gd {
 
@@ -26,6 +28,8 @@ struct Config {
 	int32_t dimension = 2;
 	int32_t finalDimension = 2;
 	uint32_t seed = 0;
+	bool storeInitial = false;
+	bool debugLayout = false;
 	int32_t cameraCandidates = 1000;
 	std::vector<int32_t> figSize;
 
@@ -37,6 +41,9 @@ Config parseArgs(int argc, char** argv);
 struct FaRInteractiveParams {
 	int32_t iters;
 	long double c;
+	std::string solver = "default";
+	LBFGSOptions lbfgs{};
+	AdamOptions adam{};
 };
 
 FaRInteractiveParams readFaRInteractiveParams(std::istream& in, std::ostream& out);
@@ -49,6 +56,7 @@ BorderPolicyInteractiveParams readBorderPolicyInteractiveParams(
 	const std::string& borderPolicyName,
 	int32_t dim,
 	std::istream& in,
-	std::ostream& out);
+	std::ostream& out
+);
 
 } // namespace gd

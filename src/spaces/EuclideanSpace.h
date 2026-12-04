@@ -12,6 +12,8 @@ public:
 
         int32_t dimension() const noexcept override;
 
+	bool hasCartesianFrame() const override { return true; }
+
         ld dist(const Pt& a, const Pt& b) const override;
 
         ld norm(const Pt& vec) const override;
@@ -19,6 +21,14 @@ public:
         Pt logMap(const Pt& from, const Pt& to) const override;
 
         Pt expMap(const Pt& from, const Pt& tangent) const override;
+
+        Pt transport(const Pt& from, const Pt& to, const Pt& tangent) const override;
+
+	ld tangentProd(
+		const Pt& at,
+		const Pt& u,
+		const Pt& v
+	) const override;
 
         ld tangentNorm(const Pt& at, const Pt& tangent) const override;
 

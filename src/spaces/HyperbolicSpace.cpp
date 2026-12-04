@@ -144,6 +144,42 @@ Pt HyperbolicSpace::expMap(const Pt& from, const Pt& tangent) const {
         return defaultToTangent(Z);
 }
 
+Pt HyperbolicSpace::transport(const Pt& from, const Pt& to, const Pt& tangent) const {
+	if (from == to) return tangent;
+	// Spatial components of V + <Y,V>_L (X+Y) / (1-<X,Y>_L).
+	ld xx = 0, yy = 0, xy = 0, xv = 0, yv = 0;
+	for (int32_t i = 0; i < _dim; ++i) {
+		xx += from[i] * from[i];
+		yy += to[i] * to[i];
+		xy += from[i] * to[i];
+		xv += from[i] * tangent[i];
+		yv += to[i] * tangent[i];
+	}
+	const ld xTime = std::sqrt(1.0L + xx);
+	const ld yTime = std::sqrt(1.0L + yy);
+	const ld factor = (yv - yTime * (xv / xTime)) / (1.0L + (xTime * yTime - xy));
+	Pt result = tangent;
+	for (int32_t i = 0; i < _dim; ++i) {
+		result[i] += factor * (from[i] + to[i]);
+	}
+	return result;
+}
+
+ld HyperbolicSpace::tangentProd(
+		const Pt& at,
+		const Pt& u,
+		const Pt& v
+	) const {
+	ld uv = 0, xu = 0, xv = 0, xx = 0;
+	for (int32_t j = 0; j < _dim; ++j) {
+		uv += u[j] * v[j];
+		xu += at[j] * u[j];
+		xv += at[j] * v[j];
+		xx += at[j] * at[j];
+	}
+	return uv - xu * xv / (1 + xx);
+}
+
 ld HyperbolicSpace::tangentNorm(const Pt& at, const Pt& tangent) const {
         Pt V = tangentToDefault(at, tangent);
         ld resSq = lorentzProd(V, V);
@@ -180,7 +216,8 @@ bool HyperbolicSpace::areGeodesicSegmentsCrossing(
                 const Pt& a,
                 const Pt& b,
                 const Pt& c,
-                const Pt& d) const {
+                const Pt& d
+) const {
         if (_dim != 2) {
                 throw SpaceError("areGeodesicSegmentsCrossing: hyperbolic dimension != 2");
         }
@@ -192,7 +229,8 @@ bool HyperbolicSpace::areGeodesicSegmentsCrossing(
                 return p / x0;
         };
         return areEuclideanSegmentsCrossing2D(
-                toKlein(a), toKlein(b), toKlein(c), toKlein(d));
+                toKlein(a), toKlein(b), toKlein(c), toKlein(d)
+        );
 }
 
 bool HyperbolicSpace::isValid(const Pt& c) const {

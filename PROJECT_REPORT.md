@@ -157,8 +157,10 @@ CLI
 | `--graph <name>` | Имя графа в датасете. | `SmallGraph` |
 | `--algo <name>` | Алгоритм: `random`, `far`. | `random` |
 | `--space <name>` | Пространство: `euclidean`, `hyperbolic`, `spherical`. | `euclidean` |
-| `--borderPolicy <name>` | Политика границ: `default`. | `default` |
-| `--initial-placement <name>` | Начальная расстановка: `zero`, `random`. | `zero` |
+| `--borderPolicy <name>` | Политика границ: `default`, `poly`. | `default` |
+| `--initial-placement <name>` | Начальная расстановка: `zero`, `random`, `uniform`. | `zero` |
+| `--storeInitial` | Записать в `initialCoords` все координаты вершин до алгоритма раскладки и проекции, в порядке их индексов. | Выключен |
+| `--debugLayout` | Сохранить силы последней итерации в `layoutDisp` и температуру `T` для `default`. При `adam` и `lbfgs` поле `T` равно `null`. | Выключен |
 | `--projection <name>` | Проекция: `identity`, `orthogonal`, `poincare`. | Автовыбор |
 | `--dim <n>` | Размерность вычислительного пространства. | `2` |
 | `--2d` | Итоговая размерность результата равна `2`. | Да |
@@ -212,7 +214,7 @@ CLI
 Для `far` строка может быть пустой или содержать пары:
 
 ```text
---C <number> --I <integer>
+--C <number> --I <integer> --solver <default|adam|lbfgs>
 ```
 
 Параметры:
@@ -221,6 +223,7 @@ CLI
 |---|---|---|
 | `--C` | Множитель для идеальной длины `k`. | `1.0` |
 | `--I` | Число итераций. | `100` |
+| `--solver` | Солвер FaR. Доступны `default`, `adam`, `lbfgs`. Для `lbfgs` нужна свободная граница `default`. | `default` |
 
 Пример запуска с пустыми интерактивными строками:
 
@@ -238,13 +241,6 @@ printf '\n\n' | ./build/graph_drawing --graph LargeGraph --algo far --space hype
 - `hyperbolic`.
 
 Поэтому `--space spherical` пройдет первичную проверку `Config::isValid`, но затем упадет в `createSpace`.
-
-В `readBorderPolicyInteractiveParams` есть ветка `poly`, но:
-
-- `BORDER_POLICY_NAMES` содержит только `default`;
-- `createBorderPolicy` создает только `default`.
-
-То есть `poly` сейчас не является доступной политикой.
 
 ## 6. Форматы данных
 
@@ -422,6 +418,9 @@ class InitialPlacementStrategy {
 |---|---|
 | `zero` | Всем вершинам ставит координату `(0, ..., 0)`. |
 | `random` | Для каждой вершины вызывает `borderPolicy.randomPoint(space)`. |
+| `uniform` | Ставит по вершине в центр каждой из `n` ячеек равного координатного объёма. |
+
+Для `uniform` самая длинная сторона текущей области делится в отношении числа вершин в двух частях: `floor(n/2)` к `ceil(n/2)`. При равной длине выбирается первая ось. Вершины в порядке индексов заполняют сначала нижнюю, затем верхнюю часть. Для одной вершины результатом будет центр исходной области. Начальные координаты не зависят от `--seed`.
 
 `ZeroInitialPlacement` дополнительно выставляет `emb.curDim = space.dimension()`.
 
@@ -434,9 +433,10 @@ class InitialPlacementStrategy {
 | `force(space, point)` | Сила от границы. В текущем FaR не используется. |
 | `normalizePoint(space, point)` | Вернуть точку в допустимую область. |
 | `randomPoint(space)` | Случайная стартовая точка. |
+| `placementSideSizes(space)` | Длины сторон стартовой области с центром в начале координат. |
 | `domainVolume(space)` | Объем области для вычисления параметра `k` в FaR. |
 
-Единственная доступная реализация - `DefaultBorderPolicy`.
+`DefaultBorderPolicy` использует стартовую область `[-10, 10]` по каждой оси. У `PolyBorderPolicy` длины сторон задаются параметром `--S` в строке stdin для границы. Без него длина каждой стороны равна 20.
 
 `DefaultBorderPolicy`:
 
@@ -1200,7 +1200,8 @@ y_i = R x_i / (x_0 + 1)
 virtual void computeLayout(
     Embedding& emb,
     const Space& space,
-    const BorderPolicy& borderPolicy
+    const BorderPolicy& borderPolicy,
+    LayoutDebug* debug = nullptr
 ) const = 0;
 ```
 
@@ -1241,7 +1242,7 @@ pos(v) = borderPolicy.randomPoint(space)
 | `ITERS` | Число итераций. | `100` |
 | `C` | Множитель идеальной длины. | `1.0` |
 
-`computeLayout` просто вызывает `computeLayoutTest`.
+`computeLayout` вычисляет `k`, создаёт `FaRProblem` и вызывает выбранный `FaRSolver`. Итерации и охлаждение реализованы в `DefaultFaRSolver`.
 
 ### 13.4. Идеальная длина `k`
 

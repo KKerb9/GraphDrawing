@@ -20,6 +20,14 @@ public:
 
 	Pt expMap(const Pt& from, const Pt& tangent) const override;
 
+	Pt transport(const Pt& from, const Pt& to, const Pt& tangent) const override;
+
+	ld tangentProd(
+		const Pt& at,
+		const Pt& u,
+		const Pt& v
+	) const override;
+
 	ld tangentNorm(const Pt& at, const Pt& tangent) const override;
 
 	Pt normalizePoint(const Pt& p, const std::vector<int32_t>& figSize) const override;

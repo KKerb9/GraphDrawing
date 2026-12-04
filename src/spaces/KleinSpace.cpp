@@ -51,6 +51,20 @@ Pt KleinSpace::expMap(const Pt& from, const Pt& tangent) const {
 	return clampToDisk(from + tangent);
 }
 
+Pt KleinSpace::transport(const Pt&, const Pt&, const Pt& tangent) const {
+	return tangent;
+}
+
+ld KleinSpace::tangentProd(
+		const Pt&,
+		const Pt& u,
+		const Pt& v
+	) const {
+	ld uv = 0;
+	for (int32_t j = 0; j < _dim; ++j) uv += u[j] * v[j];
+	return uv;
+}
+
 ld KleinSpace::tangentNorm(const Pt& at, const Pt& tangent) const {
 	if (!isValid(at)) throw SpaceError("KleinSpace::tangentNorm: invalid point");
 	return norm(tangent);
@@ -74,7 +88,8 @@ bool KleinSpace::areGeodesicSegmentsCrossing(
 		const Pt& a,
 		const Pt& b,
 		const Pt& c,
-		const Pt& d) const {
+		const Pt& d
+) const {
 	if (!isValid(a) || !isValid(b) || !isValid(c) || !isValid(d)) {
 		throw SpaceError("KleinSpace::areGeodesicSegmentsCrossing: invalid point");
 	}

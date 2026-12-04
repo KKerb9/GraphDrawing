@@ -31,13 +31,15 @@ public:
 		const Embedding& emb,
 		const Space& space,
 		const std::vector<int32_t>& figSize,
-		int32_t finalDim) const = 0;
+		int32_t finalDim
+	) const = 0;
 
 protected:
 	static std::vector<Pt> fitToFigSize(
 		const std::vector<Pt>& coords,
 		const std::vector<int32_t>& figSize,
-		int32_t finalDim);
+		int32_t finalDim
+	);
 };
 
 using ProjectionPtr = std::unique_ptr<Projection>;

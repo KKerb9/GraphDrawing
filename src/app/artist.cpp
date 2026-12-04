@@ -1,6 +1,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <optional>
 
 #include "../core/Embedding.h"
 #include "../core/Errors.h"
@@ -38,9 +39,17 @@ int main(int argc, char** argv) {
 
                 InitialPlacementStrategyPtr init = createInitialPlacementStrategy(cfg.initialPlacementName);
                 init->computeInitial(emb, *space, *borderPolicy);
+                std::vector<Pt> initialCoords;
+                std::optional<ProjectionResult> initialView;
+                if (cfg.storeInitial) {
+                        initialCoords = emb.getCoords();
+                        initialView.emplace(proj->project(emb, *space, cfg.figSize, cfg.finalDimension));
+                }
 
                 LayoutAlgorithmPtr algo = createLayoutAlgorithm(cfg.algoName);
-                algo->computeLayout(emb, *space, *borderPolicy);
+                LayoutDebug debug;
+                LayoutDebug* debugOutput = cfg.debugLayout ? &debug : nullptr;
+                auto stats = algo->computeLayout(emb, *space, *borderPolicy, debugOutput);
 
                 ProjectionResult res = proj->project(
                         emb,
@@ -58,7 +67,11 @@ int main(int argc, char** argv) {
                         cfg,
                         res.embedding,
                         *res.space,
-                        metrics
+                        metrics,
+                        initialCoords,
+                        initialView ? &initialView->embedding : nullptr,
+                        debugOutput,
+                        stats ? &*stats : nullptr
                 );
                 
 		return 0;

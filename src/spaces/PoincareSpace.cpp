@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <limits>
 
 namespace gd {
@@ -39,26 +40,18 @@ Pt PoincareSpace::toDefDisk(const Pt& p) const {
 }
 
 Pt PoincareSpace::mobiusAdd(const Pt& a, const Pt& b) const {
-	ld aSq = 0.0L;
-	ld bSq = 0.0L;
-	ld dot = 0.0L;
-	for (int32_t i = 0; i < _dim; i++) {
-		aSq += a[i] * a[i];
-		bSq += b[i] * b[i];
-		dot += a[i] * b[i];
+	// (a + b) / (1 + conj(a) * b) in the complex unit disk.
+	const ld real = 1.0L + (a[0] * b[0] + a[1] * b[1]);
+	const ld imag = a[0] * b[1] - a[1] * b[0];
+	const ld denominator = real * real + imag * imag;
+	if (denominator == 0.0L) {
+		throw SpaceError("PoincareSpace::mobiusAdd: zero denominator");
 	}
-        ld denominator = 1.0L + 2.0L * dot + aSq * bSq;
-	if (denominator <= 0.0L) {
-		throw SpaceError("PoincareSpace::mobiusAdd: non-positive denominator");
-	}
-
-	Pt res(_dim, 0.0L);
-	ld aCoeff = 1.0L + 2.0L * dot + bSq;
-	ld bCoeff = 1.0L - aSq;
-	for (int32_t i = 0; i < _dim; i++) {
-		res[i] = (aCoeff * a[i] + bCoeff * b[i]) / denominator;
-	}
-	return res;
+	const ld x = a[0] + b[0], y = a[1] + b[1];
+	return {
+		(x * real + y * imag) / denominator,
+		(y * real - x * imag) / denominator
+	};
 }
 
 ld PoincareSpace::dist(const Pt& a, const Pt& b) const {
@@ -115,6 +108,27 @@ Pt PoincareSpace::expMap(const Pt& from, const Pt& tangent) const {
 	Pt step = v / vNorm * std::tanhl(lambda * vNorm / 2.0L);
 	Pt result = toDefDisk(mobiusAdd(x, step));
 	return normalizePoint(result, std::vector<int32_t>(_dim, static_cast<int32_t>(2.0L * _radius)));
+}
+
+Pt PoincareSpace::transport(const Pt& from, const Pt& to, const Pt& tangent) const {
+	if (from == to) return tangent;
+	using Complex = std::complex<ld>;
+	const Complex x = Complex(from[0], from[1]) / _radius;
+	const Complex y = Complex(to[0], to[1]) / _radius;
+	const Complex q = 1.0L - std::conj(x) * y;
+	const ld scale = (1.0L - std::norm(y)) / (1.0L - std::norm(x));
+	const Complex result = (q / std::conj(q)) * Complex(tangent[0], tangent[1]) * scale;
+	return {result.real(), result.imag()};
+}
+
+ld PoincareSpace::tangentProd(
+		const Pt& at,
+		const Pt& u,
+		const Pt& v
+	) const {
+	const ld x = at[0] / _radius, y = at[1] / _radius;
+	const ld scale = (2 / _radius) / (1 - x*x - y*y);
+	return scale * scale * (u[0]*v[0] + u[1]*v[1]);
 }
 
 ld PoincareSpace::tangentNorm(const Pt& at, const Pt& tangent) const {

@@ -15,7 +15,8 @@ public:
 		const Embedding& emb,
 		const Space& space,
 		const std::vector<int32_t>& figSize,
-		int32_t finalDim) const override;
+		int32_t finalDim
+	) const override;
 
 private:
 	std::string _name;

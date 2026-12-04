@@ -18,7 +18,8 @@ ProjectionResult PoincareProjection::project(
 		const Embedding& emb,
 		const Space& space,
 		const std::vector<int32_t>& figSize,
-		int32_t finalDim) const {
+		int32_t finalDim
+) const {
 	if (space.name() != "hyperbolic") {
 		throw ProjectionError("PoincareProjection::project: only Hyperbolic space is supported");
 	}

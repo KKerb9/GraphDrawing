@@ -29,3 +29,15 @@ if(GD_ENABLE_SANITIZERS)
 		-fsanitize=address,undefined
 	)
 endif()
+
+include(CTest)
+if(BUILD_TESTING)
+	add_executable(space_transport_test tests/space_transport.cpp
+		src/layouts/FaRProblem.cpp src/core/Graph.cpp src/io/Config.cpp
+		src/borderPolicy/BorderPolicy.cpp src/borderPolicy/PolyBorderPolicy.cpp
+		src/spaces/Space.cpp src/spaces/EuclideanSpace.cpp src/spaces/HyperbolicSpace.cpp
+		src/spaces/PoincareSpace.cpp src/spaces/KleinSpace.cpp)
+	target_include_directories(space_transport_test PRIVATE src src/core)
+	target_compile_features(space_transport_test PRIVATE cxx_std_17)
+	add_test(NAME space_transport COMMAND space_transport_test)
+endif()

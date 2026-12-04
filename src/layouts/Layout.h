@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,21 @@ public:
 	using GraphDrawingError::GraphDrawingError;
 };
 
+struct SolverStats {
+	int32_t acceptedSteps = 0;
+	int64_t energyEvaluations = 0;
+	int64_t gradientEvaluations = 0;
+	std::optional<ld> finalEnergy;
+	std::string stopReason = "iterationLimit";
+};
+
+struct LayoutDebug {
+	std::optional<ld> temperature;
+	std::vector<Pt> attractive;
+	std::vector<Pt> repulsive;
+	std::vector<Pt> disp;
+};
+
 class LayoutAlgorithm {
 public:
 	explicit LayoutAlgorithm(std::string name);
@@ -26,10 +42,12 @@ public:
 
 	std::string name() const;
 
-	virtual void computeLayout(
+	virtual std::optional<SolverStats> computeLayout(
 		Embedding& emb,
 		const Space& space,
-		const BorderPolicy& borderPolicy) const = 0;
+		const BorderPolicy& borderPolicy,
+		LayoutDebug* debug = nullptr
+	) const = 0;
 
 protected:
 	std::string _name;

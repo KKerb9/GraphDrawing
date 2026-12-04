@@ -5,6 +5,7 @@ import math
 import subprocess
 import sys
 import tempfile
+from time import perf_counter
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator, Optional, Tuple, Union
 
@@ -219,7 +220,7 @@ def runTest(
 	`borderFlags` — такие же списки для второй и первой строки stdin.
 	Dict остаётся доступным только для совместимости со старым кодом.
 	Результат всегда содержит одну строку с метриками, путями, stdout/stderr
-	и копиями применённых списков. Координаты и рёбра остаются в JSON по `jsonPath`.
+	и копиями применённых списков. processSeconds — время работы процесса в секундах. Координаты и рёбра остаются в JSON по `jsonPath`.
 	`binary` позволяет использовать другую сборку вместо `build/graph_drawing`.
 	"""
 	currentFlags = copyFlags(flags)
@@ -229,21 +230,25 @@ def runTest(
 	algoLine = stdinLine(currentFlags, currentAlgoFlags, "algo")
 	stdin = None if borderLine is None and algoLine is None else (borderLine or "") + (algoLine or "")
 	command = [str(binary if binary is not None else binaryPath(repo))] + flagsToArgv(currentFlags)
+	started = perf_counter()
 	if stdin is None:
 		process = subprocess.run(command, cwd=repo, capture_output=True, text=True, stdin=subprocess.DEVNULL)
 	else:
 		process = subprocess.run(command, cwd=repo, capture_output=True, text=True, input=stdin)
+	processSeconds = perf_counter() - started
 
 	jsonPath = outputJsonPath(repo, currentFlags)
 	data: Dict[str, Any] = {}
-	if jsonPath.is_file():
+	if process.returncode == 0 and jsonPath.is_file():
 		with open(jsonPath, encoding="utf-8") as f:
 			data = json.load(f)
 	metrics = data.get("metrics", {})
 	row = {key: metrics.get(key, np.nan) for key in metricKeys}
+	row.update(data.get("solverStats", {}))
 	row.update({
 		"run": 1,
 		"returnCode": process.returncode,
+		"processSeconds": processSeconds,
 		"stdout": process.stdout or "",
 		"stderr": process.stderr or "",
 		"jsonPath": str(jsonPath),
@@ -253,7 +258,8 @@ def runTest(
 		"flags": currentFlags,
 		"algoFlags": currentAlgoFlags,
 		"borderFlags": currentBorderFlags,
-	})
+	}
+	)
 	return pd.DataFrame([row])
 
 
@@ -473,18 +479,54 @@ def renderRun(
 	когда для визуализации требуется исходный датасет. DataFrame и JSON не
 	изменяются. Возвращаемый `Path` можно сразу передать в `displayTwo`.
 	"""
+	return _renderRun(repo, df, run, pngPath, dataset, initial=False)
+
+
+def renderInitial(
+	repo: Path,
+	df: pd.DataFrame,
+	run: int,
+	*,
+	pngPath: Optional[Union[str, Path]] = None,
+	dataset: Optional[str] = None,
+) -> Path:
+	"""Рисует начальную расстановку запуска с --storeInitial в <имя JSON>_initial.png."""
+	return _renderRun(repo, df, run, pngPath, dataset, initial=True)
+
+
+# Совместимость с прежним именем в ноутбуках.
+renredInitial = renderInitial
+
+
+def _renderRun(
+	repo: Path,
+	df: pd.DataFrame,
+	run: int,
+	pngPath: Optional[Union[str, Path]],
+	dataset: Optional[str],
+	*,
+	initial: bool,
+) -> Path:
+	"""Сохраняет начальную или итоговую раскладку выбранного запуска в PNG и возвращает путь."""
 	rows = df.index[df["run"] == run]
 	if len(rows) != 1:
-		raise ValueError("renderRun: run not found or not unique")
+		operation = "renderInitial" if initial else "renderRun"
+		raise ValueError(f"{operation}: run not found or not unique")
 	rowIndex = rows[0]
+	if "returnCode" in df and df.at[rowIndex, "returnCode"] != 0:
+		message = df.at[rowIndex, "stderr"] if "stderr" in df else ""
+		raise RuntimeError(f"graph_drawing failed for run {run}: {message}")
 	jsonPath = Path(df.at[rowIndex, "jsonPath"])
 	if pngPath is None:
-		resolvedPngPath = jsonPath.parent / f"{jsonPath.stem}.png"
+		suffix = "_initial.png" if initial else ".png"
+		resolvedPngPath = jsonPath.parent / f"{jsonPath.stem}{suffix}"
 	else:
 		resolvedPngPath = Path(pngPath)
 		if not resolvedPngPath.is_absolute():
 			resolvedPngPath = repo / resolvedPngPath
 	args = [sys.executable, str(repo / "render.py"), str(jsonPath), "-o", str(resolvedPngPath)]
+	if initial:
+		args.append("--initial")
 	if dataset is not None:
 		args += ["--dataset", str(dataset)]
 	subprocess.run(args, cwd=repo, check=True)

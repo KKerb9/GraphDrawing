@@ -15,7 +15,8 @@ namespace gd {
 std::vector<Pt> Projection::fitToFigSize(
 		const std::vector<Pt>& coords,
 		const std::vector<int32_t>& figSize,
-		int32_t finalDim) {
+		int32_t finalDim
+) {
 	if (finalDim <= 0) {
 		throw ProjectionError("fitToFigSize: final dimension must be positive");
 	}

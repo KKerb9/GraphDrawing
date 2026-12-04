@@ -71,7 +71,8 @@ class GdExperimentsTest(unittest.TestCase):
 				"flags": dict(flags),
 				"algoFlags": algoFlags,
 				"borderFlags": borderFlags,
-			}])
+			}]
+			)
 
 		with tempfile.TemporaryDirectory() as tmp, patch("gd_experiments.runTest", side_effect=fakeRunTest):
 			df = gd.runTests(
@@ -98,7 +99,8 @@ class GdExperimentsTest(unittest.TestCase):
 				"flags": gd.copyFlags(flags),
 				"algoFlags": gd.copyFlags(algoFlags),
 				"borderFlags": gd.copyFlags(borderFlags),
-			}])
+			}]
+			)
 
 		flags = ["--graph", "base", "--algo", "far", "--output", "result.json", "--seed", "10"]
 		borderFlags = ["--S", ""]
@@ -224,7 +226,8 @@ class GdExperimentsTest(unittest.TestCase):
 			"volume": [1.0, 2.0, 3.0],
 			"minVertexDist": [3.0, 2.0, 1.0],
 			"maxVertexDist": [5.0, 5.0, 5.0],
-		})
+		}
+		)
 		for key in gd.metricKeys:
 			if key not in df:
 				df[key] = 0.0
@@ -294,7 +297,8 @@ class GdExperimentsTest(unittest.TestCase):
 			"returnCode": [1, 1],
 			"stderr": ["START\nError: invalid flags", "START\nError: invalid flags"],
 			**{key: [float("nan"), float("nan")] for key in gd.metricKeys},
-		})
+		}
+		)
 		with self.assertRaisesRegex(ValueError, "все запуски завершились с ошибкой"):
 			gd.plotMetrics(df)
 
