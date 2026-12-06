@@ -16,9 +16,10 @@ FruchtermanAndReingoldLayout::FruchtermanAndReingoldLayout(
 	ld c,
 	const std::string& solverName,
 	const LBFGSOptions& options,
-	const AdamOptions& adam
+	const AdamOptions& adam,
+	bool saveEnergy
 )
-	: LayoutAlgorithm("far"), ITERS(iters), C(c), solver(createFaRSolver(solverName, options, adam)) {}
+	: LayoutAlgorithm("far"), ITERS(iters), C(c), saveEnergy(saveEnergy), solver(createFaRSolver(solverName, options, adam)) {}
 
 std::optional<SolverStats> FruchtermanAndReingoldLayout::computeLayout(
 	Embedding& emb,
@@ -33,7 +34,7 @@ std::optional<SolverStats> FruchtermanAndReingoldLayout::computeLayout(
 		? C * std::powl(volume / emb.size(), 1.0L / space.dimension())
 		: 1;
 	const FaRProblem problem{emb.getGraph(), space, borderPolicy, k};
-	return solver->solve(emb, problem, ITERS, debug);
+	return solver->solve(emb, problem, ITERS, debug, saveEnergy);
 }
 
 void FruchtermanAndReingoldLayout::computeLayoutTest(

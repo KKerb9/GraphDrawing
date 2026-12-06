@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
                         initialView.emplace(proj->project(emb, *space, cfg.figSize, cfg.finalDimension));
                 }
 
-                LayoutAlgorithmPtr algo = createLayoutAlgorithm(cfg.algoName);
+                LayoutAlgorithmPtr algo = createLayoutAlgorithm(cfg.algoName, cfg.saveEnergy);
                 LayoutDebug debug;
                 LayoutDebug* debugOutput = cfg.debugLayout ? &debug : nullptr;
                 auto stats = algo->computeLayout(emb, *space, *borderPolicy, debugOutput);

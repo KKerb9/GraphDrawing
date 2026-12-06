@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gd_experiments import runTest
+from gd_experiments import runTest, showEnergy
 
 
 class FaRSolverTest(unittest.TestCase):
@@ -28,8 +28,8 @@ class FaRSolverTest(unittest.TestCase):
             {"name": "isolated", "nodes": [0, 1], "edges": []},
         ]))
 
-    def run_far(self, algo_flags, *, space="euclidean", border="default", graph="pair", initial="uniform"):
-        flags = ["--graph", graph, "--dataset", str(self.dataset), "--algo", "far",
+    def run_far(self, algo_flags, *, space="euclidean", border="default", graph="pair", initial="uniform", extra_flags=()):
+        flags = [*extra_flags, "--graph", graph, "--dataset", str(self.dataset), "--algo", "far",
                  "--space", space, "--borderPolicy", border, "--initial-placement", initial,
                  "--debugLayout", "--storeInitial", "--seed", "42",
                  "--output", str(self.root / "result.json")]
@@ -65,6 +65,34 @@ class FaRSolverTest(unittest.TestCase):
         self.assertEqual(data["initialNodes"], data["nodes"])
         self.assertIsNone(data["T"])
         self.assertIsNone(data["layoutDisp"])
+
+    def test_energy_after_each_step(self):
+        for solver, first_distance in (("default", 8), ("adam", 10 - 2 * 0.001 * 99.9 / (99.9 + 1e-8))):
+            with self.subTest(solver=solver):
+                row = self.run_far(["--solver", solver, "--I", "3"], extra_flags=["--saveEnergy"])
+                self.assertEqual(row.returnCode, 0, row.stderr)
+                data = json.loads(Path(row.jsonPath).read_text())
+                points = showEnergy(row.to_frame().T, run=1)
+                self.assertEqual(points, [tuple(p) for p in data["energyHistory"]])
+                self.assertEqual([i for i, _ in points], [1, 2, 3])
+                self.assertAlmostEqual(points[0][1], first_distance ** 3 / 3 - math.log(first_distance))
+                self.assertEqual(points[-1][1], row.finalEnergy)
+
+    def test_energy_history_stop_conditions(self):
+        for solver in ("default", "adam", "lbfgs"):
+            flags = ["--solver", solver, "--I", "0"]
+            self.assertNotIn("energyHistory", self.result(flags))
+            self.assertEqual(self.result(flags + ["--saveEnergy"])["energyHistory"], [])
+        flags = ["--solver", "lbfgs", "--saveEnergy"]
+        self.assertEqual(self.result(flags + ["--maxLineSearch", "1"])["energyHistory"], [])
+        data = self.result(flags)
+        stats = data["solverStats"]
+        points = data["energyHistory"]
+        self.assertEqual([i for i, _ in points], list(range(1, stats["acceptedSteps"] + 1)))
+        self.assertEqual(points[-1][1], stats["finalEnergy"])
+        self.assertEqual(stats, self.result(["--solver", "lbfgs"])["solverStats"])
+        data = self.result(["--saveEnergy", "--I", "2"], initial="zero")
+        self.assertEqual(data["energyHistory"], [[1, None], [2, None]])
 
     def test_adam_reference(self):
         # Float64 forces before step 36 from autograd of the FaR energy,

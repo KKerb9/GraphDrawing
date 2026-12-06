@@ -34,12 +34,13 @@ std::optional<SolverStats> LBFGSSolver::solve(
 	Embedding& emb,
 	const FaRProblem& problem,
 	int32_t maxIters,
-	LayoutDebug* debug
+	LayoutDebug* debug,
+	bool saveEnergy
 ) const {
 	if (problem.borderPolicy.name() != "default")
 		throw LayoutError("FaR lbfgs requires --borderPolicy default");
 	if (debug) *debug = {};
-	SolverStats stats;
+	SolverStats stats(saveEnergy);
 	if (maxIters <= 0) return stats;
 	if (emb.size() < 2) {
 		stats.finalEnergy = 0;
@@ -119,6 +120,7 @@ std::optional<SolverStats> LBFGSSolver::solve(
 			break;
 		}
 		++stats.acceptedSteps;
+		if (saveEnergy) stats.energyHistory->push_back(*stats.finalEnergy);
 		if (debug) {
 			*debug = std::move(current);
 			debug->disp = force;

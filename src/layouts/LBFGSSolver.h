@@ -12,7 +12,8 @@ public:
 		Embedding& emb,
 		const FaRProblem& problem,
 		int32_t maxIters,
-		LayoutDebug* debug
+		LayoutDebug* debug,
+		bool saveEnergy = false
 	) const override;
 
 private:

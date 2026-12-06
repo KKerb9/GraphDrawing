@@ -43,6 +43,7 @@ void printHelp() {
 	for (const auto& n : INITIAL_PLACEMENT_NAMES) std::cerr << n << ", ";
 	std::cerr << "; default: zero)\n";
 	std::cerr << "\t--debugLayout include final iteration temperature and forces in the output JSON\n";
+	std::cerr << "\t--saveEnergy include FaR energy after each completed iteration in the output JSON\n";
 	std::cerr << "\t--storeInitial include coordinates before layout in the output JSON\n";
 	std::cerr << "\t--projection <name> (";
 	for (const auto& n : PROJECTION_NAMES) std::cerr << n << ", ";
@@ -56,7 +57,7 @@ void printHelp() {
 	std::cerr << "\t--dataset <path> (default: samples/dataset.json)\n";
 	std::cerr << "\t--output <path> (default: out/<graph>_<algo>.json)\n";
 	std::cerr << "\t--help\n";
-	std::cerr << "--algo far: one line after start: --C x --I n --solver default|adam|lbfgs (adam: --lr 0.001 --lrSchedule constant|timeDecay|cosine|oneCycle, --s0, --minRatio, --peakFraction; lbfgs: --history 10 --maxLineSearch 20 --gradTol 1e-6) or empty = defaults (FigSize via --FS)\n";
+	std::cerr << "--algo far: one line after start: --C x --I n --solver default|adam|lbfgs [--saveEnergy] (adam: --lr 0.001 --lrSchedule constant|timeDecay|cosine|oneCycle, --s0, --minRatio, --peakFraction; lbfgs: --history 10 --maxLineSearch 20 --gradTol 1e-6) or empty = defaults (FigSize via --FS)\n";
 }
 
 constexpr int32_t kDefaultFaRIters = 100;
@@ -144,6 +145,8 @@ Config parseArgs(int argc, char** argv) {
 			cfg.initialPlacementName = argv[++i];
 		} else if (arg == "--debugLayout") {
 			cfg.debugLayout = true;
+		} else if (arg == "--saveEnergy") {
+			cfg.saveEnergy = true;
 		} else if (arg == "--storeInitial") {
 			cfg.storeInitial = true;
 		} else if (arg == "--projection") {
@@ -258,7 +261,7 @@ static AdamSchedule parseAdamSchedule(const std::string& value) {
 
 // используется в фабрике при создании
 FaRInteractiveParams readFaRInteractiveParams(std::istream& in, std::ostream& out) {
-	out << "FaR (--C --I --solver; adam: --lr --lrSchedule --s0 --minRatio --peakFraction; lbfgs: --history --maxLineSearch --gradTol), empty = defaults: " << std::flush;
+	out << "FaR (--C --I --solver --saveEnergy; adam: --lr --lrSchedule --s0 --minRatio --peakFraction; lbfgs: --history --maxLineSearch --gradTol), empty = defaults: " << std::flush;
 	std::string line;
 	if (!std::getline(in, line)) {
 		throw ConfigError("FaR: EOF");
@@ -271,6 +274,10 @@ FaRInteractiveParams readFaRInteractiveParams(std::istream& in, std::ostream& ou
 	std::istringstream ls(line);
 	std::string flag;
 	while (ls >> flag) {
+		if (flag == "--saveEnergy") {
+			params.saveEnergy = true;
+			continue;
+		}
 		const bool lbfgsOption = flag == "--history" || flag == "--maxLineSearch" || flag == "--gradTol";
 		const bool adamOption = flag == "--lr" || flag == "--lrSchedule" || flag == "--s0"
 			|| flag == "--minRatio" || flag == "--peakFraction";

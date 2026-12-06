@@ -16,7 +16,8 @@ public:
 	ld c,
 	const std::string& solverName,
 	const LBFGSOptions& options = {},
-	const AdamOptions& adam = {}
+	const AdamOptions& adam = {},
+	bool saveEnergy = false
 );
 
         std::optional<SolverStats> computeLayout(
@@ -41,6 +42,7 @@ public:
 private:
 	int32_t ITERS;
 	ld C;
+	bool saveEnergy;
 	std::shared_ptr<const FaRSolver> solver;
 };
 
