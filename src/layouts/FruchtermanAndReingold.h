@@ -20,6 +20,9 @@ public:
 	bool saveEnergy = false
 );
 
+	static ld computeEnergy(const Embedding&, const Space&, const BorderPolicy&, ld idealLength);
+	ld idealLength(const Embedding&, const Space&, const BorderPolicy&) const override;
+
         std::optional<SolverStats> computeLayout(
 		Embedding& emb,
 		const Space& space,

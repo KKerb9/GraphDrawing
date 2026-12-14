@@ -37,6 +37,69 @@ void checkGeodesic(const Space& space, const Pt& x, const Pt& y, const Pt& v) {
 	expectClose(space.tangentProd(x, v, v), b*b);
 }
 
+void checkCubicHessian(const Space& space) {
+	Pt x(space.dimension()), y(x), v(x);
+	for (int i = 0; i < space.dimension(); ++i) {
+		x[i] = 0.1L * (i + 1);
+		y[i] = 0.2L - 0.1L * i;
+		v[i] = 0.3L + 0.05L * i;
+	}
+	const Pt analytic = space.cubicDistanceHessian(x, y, v);
+	const Pt numerical = space.Space::cubicDistanceHessian(x, y, v);
+	if (space.tangentNorm(x, analytic - numerical) > 1e-8L)
+		throw std::runtime_error("cubic distance Hessian disagrees with covariant finite difference");
+}
+
+void checkDistantFrame(int dim) {
+	const HyperbolicSpace space(dim);
+	Pt x(dim);
+	x[0] = 3e12L;
+	x[1] = -4e12L;
+	const auto basis = space.orthonormalFrame(x);
+	for (int i = 0; i < dim; ++i) {
+		for (int j = 0; j < dim; ++j)
+			expectClose(space.tangentProd(x, basis[i], basis[j]), i == j ? 1 : 0);
+		const Pt y = space.expMap(x, basis[i] * 0.5L);
+		// Spatial coordinates are O(1e12); allow their rounding error.
+		if (std::abs(space.dist(x, y) - 0.5L) > 2e-6L)
+			throw std::runtime_error("invalid geodesic step at large radius");
+	}
+}
+
+void checkSeparatedDirections(int dim) {
+	const HyperbolicSpace space(dim);
+	for (ld radius : {1e-3L, 1.0L, 100.0L, 10000.0L, 1e8L, 1e12L}) {
+		Pt x(dim), y(dim), perpendicular(dim);
+		x[0] = 0.6L * radius;
+		x[1] = 0.8L * radius;
+		y[0] = -x[1];
+		y[1] = x[0];
+		perpendicular[0] = -0.8L;
+		perpendicular[1] = 0.6L;
+		// Spatial directions are perpendicular: cosh(d) = 1 + radius².
+		const ld expected = 2 * std::asinh(radius / std::sqrt(2.0L));
+		expectClose(space.dist(x, y), expected);
+		const Pt carried = space.transport(x, y, perpendicular);
+		expectClose(space.tangentNorm(y, carried), 1);
+		if (radius <= 10000) {
+			const auto back = space.expMap(x, space.logMap(x, y));
+			if (!(space.dist(back, y) < 1e-6L))
+				throw std::runtime_error("exp/log round trip on an oblique geodesic");
+		}
+	}
+}
+
+void checkCloseRepulsion(const Space& space) {
+	Graph graph(2);
+	DefaultBorderPolicy border({}, 1);
+	FaRProblem problem{graph, space, border, 1};
+	const std::vector<Pt> coords{{0, 0}, {1e-16L, 0}};
+	const ld d = space.dist(coords[0], coords[1]);
+	const auto forces = problem.computeForces(coords);
+	expectClose(space.tangentNorm(coords[0], forces[0]) * d, 1);
+	expectClose(space.dist(coords[0], space.expMap(coords[0], coords[1])) / d, 1);
+}
+
 void checkEnergyDerivative(const Space& space) {
 	Graph graph(3);
 	graph.addEdge(0, 1);
@@ -63,6 +126,19 @@ void checkEnergyDerivative(const Space& space) {
 
 int main() {
 	using namespace gd;
+	for (int dim : {2, 3, 4}) {
+		checkCubicHessian(EuclideanSpace(dim));
+		checkCubicHessian(HyperbolicSpace(dim));
+		checkDistantFrame(dim);
+		checkSeparatedDirections(dim);
+	}
+	const HyperbolicSpace plane(2);
+	const Pt distant{1e12L, 0}, farther{2e12L, 0}, close{1, 0};
+	const Pt radial = plane.orthonormalFrame(distant)[0];
+	expectClose(plane.tangentNorm(farther, plane.transport(distant, farther, radial)), 1);
+	expectVector(plane.expMap(distant, plane.logMap(distant, close)), close);
+	checkCloseRepulsion(EuclideanSpace(2));
+	checkCloseRepulsion(HyperbolicSpace(2));
 	checkEnergyDerivative(EuclideanSpace(2));
 	checkEnergyDerivative(HyperbolicSpace(2));
 	const EuclideanSpace euclidean(3);

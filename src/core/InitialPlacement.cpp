@@ -1,4 +1,5 @@
 #include "InitialPlacement.h"
+#include "../layouts/FruchtermanAndReingold.h"
 
 namespace gd {
 
@@ -25,6 +26,26 @@ void RandomInitialPlacement::computeInitial(
 }
 
 namespace {
+
+class ComboInitialPlacement final : public InitialPlacementStrategy {
+public:
+	ComboInitialPlacement(uint32_t seed, ld length, std::optional<uint64_t> iterations, bool denoise, bool finiteGrid)
+		: cn_(seed, length, iterations, denoise, finiteGrid), length_(length) {}
+
+	void computeInitial(Embedding& emb, const Space& space, const BorderPolicy& border) const override {
+		Embedding uniform(emb.getGraph(), emb.dimension());
+		UniformInitialPlacement{}.computeInitial(uniform, space, border);
+		cn_.computeInitial(emb, space, border);
+		const ld uniformEnergy = FruchtermanAndReingoldLayout::computeEnergy(uniform, space, border, length_);
+		const ld cnEnergy = FruchtermanAndReingoldLayout::computeEnergy(emb, space, border, length_);
+		if (uniformEnergy < cnEnergy) {
+			for (int32_t v = 0; v < emb.size(); ++v) emb.setPos(v, uniform.getCoord(v));
+		}
+	}
+private:
+	CoordinateNewtonInitialPlacement cn_;
+	ld length_;
+};
 
 void placeCellCenters(Embedding& emb, int32_t first, int32_t count, Pt& lower, Pt& upper) {
 	if (count == 1) {
@@ -69,8 +90,13 @@ void UniformInitialPlacement::computeInitial(
 	placeCellCenters(emb, 0, emb.size(), lower, upper);
 }
 
-InitialPlacementStrategyPtr createInitialPlacementStrategy(const std::string& name) {
-        if (name == "zero") {
+InitialPlacementStrategyPtr createInitialPlacementStrategy(
+	const std::string& name, uint32_t seed, ld length, std::optional<uint64_t> iterations, bool denoise, bool finiteGrid
+) {
+        if (name == "combo") return std::make_unique<ComboInitialPlacement>(seed, length, iterations, denoise, finiteGrid);
+        if (name == "cn") {
+                return std::make_unique<CoordinateNewtonInitialPlacement>(seed, length, iterations, denoise, finiteGrid);
+        } else if (name == "zero") {
                 return std::make_unique<ZeroInitialPlacement>();
         } else if (name == "random") {
                 return std::make_unique<RandomInitialPlacement>();

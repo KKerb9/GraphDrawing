@@ -29,13 +29,12 @@ std::vector<Pt> FaRProblem::computeForces(const std::vector<Pt>& coords, LayoutD
 	if (coords.size() != static_cast<size_t>(n)) {
 		throw LayoutError("FaR: expected one position per vertex");
 	}
-	const Comparator cmp(1e-12);
 	std::vector<Pt> disp(n, Pt(space.dimension(), 0.0L));
 
 	auto repel = [ & ](int32_t from, int32_t to) {
 		const Pt direction = space.logMap(coords[from], coords[to]);
 		const ld distance = space.tangentNorm(coords[from], direction);
-		if (cmp.sgn(distance)) {
+		if (distance > 0) {
 			disp[from] -= direction / distance * (k * k / distance);
 		}
 	};
@@ -53,7 +52,7 @@ std::vector<Pt> FaRProblem::computeForces(const std::vector<Pt>& coords, LayoutD
 	auto attract = [ & ](int32_t from, int32_t to) {
 		const Pt direction = space.logMap(coords[from], coords[to]);
 		const ld distance = space.tangentNorm(coords[from], direction);
-		if (cmp.sgn(distance)) {
+		if (distance > 0) {
 			const Pt force = direction / distance * (distance * distance / k);
 			disp[from] += force;
 			if (debug) debug->attractive[from] += force;

@@ -47,6 +47,8 @@ public:
 
 	std::string name() const;
 
+	virtual ld idealLength(const Embedding&, const Space&, const BorderPolicy&) const { return 1; }
+
 	virtual std::optional<SolverStats> computeLayout(
 		Embedding& emb,
 		const Space& space,

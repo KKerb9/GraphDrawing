@@ -17,7 +17,7 @@ namespace gd {
 const std::vector<std::string> ALGO_NAMES = {"random", "far"};
 const std::vector<std::string> SPACE_NAMES = {"euclidean", "hyperbolic", "spherical"};
 const std::vector<std::string> BORDER_POLICY_NAMES = {"default", "poly"};
-const std::vector<std::string> INITIAL_PLACEMENT_NAMES = {"zero", "random", "uniform"};
+const std::vector<std::string> INITIAL_PLACEMENT_NAMES = {"zero", "random", "uniform", "cn", "combo"};
 const std::vector<std::string> PROJECTION_NAMES = {"identity", "orthogonal", "poincare", "kleinOrthogonal", "kleinBestView"};
 
 bool contains(const std::vector<std::string>& list, const std::string& s) {
@@ -39,7 +39,7 @@ void printHelp() {
 	std::cerr << "\t--borderPolicy <name> (";
 	for (const auto& n : BORDER_POLICY_NAMES) std::cerr << n << ", ";
 	std::cerr << "; default: default; params are read from stdin depending on border policy model)\n";
-	std::cerr << "\t--initial-placement <name> (";
+	std::cerr << "\t--initial-placement / --initialPlacement <name> (";
 	for (const auto& n : INITIAL_PLACEMENT_NAMES) std::cerr << n << ", ";
 	std::cerr << "; default: zero)\n";
 	std::cerr << "\t--debugLayout include final iteration temperature and forces in the output JSON\n";
@@ -52,6 +52,10 @@ void printHelp() {
 	std::cerr << "\t--2d final visualization dimension is 2 (default)\n";
 	std::cerr << "\t--3d final visualization dimension is 3\n";
 	std::cerr << "\t--FS <n1,n2,...> result figure size: exactly <final dimension> integers (default: 100 each)\n";
+	std::cerr << "\t--finiteFrid restrict CN updates to a finite grid\n";
+	std::cerr << "\t--denoise / --denoiseCN disable noise in coordinate Newton placement\n";
+	std::cerr << "\t--cn-iterations / --iterationsCN <count> override coordinate Newton update budget\n";
+	std::cerr << "\t--seedCN <uint32> override seed for coordinate Newton placement\n";
 	std::cerr << "\t--seed <uint32> random seed (default: random)\n";
 	std::cerr << "\t--cameraCandidates <int> cameras for kleinBestView (default: 1000)\n";
 	std::cerr << "\t--dataset <path> (default: samples/dataset.json)\n";
@@ -140,7 +144,7 @@ Config parseArgs(int argc, char** argv) {
 		} else if (arg == "--borderPolicy") {
 			if (i + 1 >= argc) throw ConfigError("--borderPolicy requires a value");
 			cfg.borderPolicyName = argv[++i];
-		} else if (arg == "--initial-placement") {
+		} else if (arg == "--initial-placement" || arg == "--initialPlacement") {
 			if (i + 1 >= argc) throw ConfigError("--initial-placement requires a value");
 			cfg.initialPlacementName = argv[++i];
 		} else if (arg == "--debugLayout") {
@@ -168,7 +172,17 @@ Config parseArgs(int argc, char** argv) {
 		} else if (arg == "--FS") {
 			if (i + 1 >= argc) throw ConfigError("--FS requires a value");
 			figSizeArg = argv[++i];
-		} else if (arg == "--seed") {
+		} else if (arg == "--finiteFrid") {
+			cfg.finiteGrid = true;
+		} else if (arg == "--denoise" || arg == "--denoiseCN") {
+			cfg.denoise = true;
+		} else if (arg == "--cn-iterations" || arg == "--iterationsCN") {
+			if (++i >= argc) throw ConfigError("--cn-iterations requires a count");
+			const std::string value = argv[i];
+			if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos)
+				throw ConfigError("--cn-iterations requires a nonnegative integer");
+			cfg.cnIterations = std::stoull(value);
+		} else if (arg == "--seed" || arg == "--seedCN") {
 			if (i + 1 >= argc) throw ConfigError("--seed requires a value");
 			const std::string value = argv[++i];
 			try {
@@ -177,8 +191,11 @@ Config parseArgs(int argc, char** argv) {
 				if (parsed != value.size() || seed > std::numeric_limits<uint32_t>::max()) {
 					throw ConfigError("--seed must be a uint32 value");
 				}
-				cfg.seed = static_cast<uint32_t>(seed);
-				hasSeed = true;
+				if (arg == "--seedCN") cfg.seedCN = static_cast<uint32_t>(seed);
+				else {
+					cfg.seed = static_cast<uint32_t>(seed);
+					hasSeed = true;
+				}
 			} catch (const ConfigError&) {
 				throw;
 			} catch (const std::exception&) {

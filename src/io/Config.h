@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,10 @@ struct Config {
 	int32_t dimension = 2;
 	int32_t finalDimension = 2;
 	uint32_t seed = 0;
+	std::optional<uint64_t> cnIterations;
+	std::optional<uint32_t> seedCN;
+	bool denoise = false;
+	bool finiteGrid = false;
 	bool storeInitial = false;
 	bool debugLayout = false;
 	bool saveEnergy = false;

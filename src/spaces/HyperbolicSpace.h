@@ -10,12 +10,15 @@ namespace gd {
 
 class HyperbolicSpace : public Space {
 public:
+	std::vector<Pt> orthonormalFrame(const Pt& at) const override;
         explicit HyperbolicSpace(int32_t dim);
 
         std::string name() const override;
 
         int32_t dimension() const noexcept override;
 
+	ld boxClearance(const Pt&, const std::vector<int32_t>&) const override;
+        Pt cubicDistanceHessian(const Pt&, const Pt&, const Pt&) const override;
         ld dist(const Pt& a, const Pt& b) const override;
 
         ld norm(const Pt& vec) const override;

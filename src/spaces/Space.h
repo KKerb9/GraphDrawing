@@ -17,12 +17,19 @@ public:
 class Space {
 public:
         virtual ~Space() = default;
+	virtual std::vector<Pt> orthonormalFrame(const Pt& at) const;
 
         static ld determinantBareiss(std::vector<std::vector<ld>> a);
 
         virtual std::string name() const = 0;
 
         virtual int32_t dimension() const = 0;
+
+	// True when the stored coordinates are global orthonormal Euclidean coordinates.
+	virtual bool hasEuclideanCoordinates() const { return false; }
+	// Hessian of dist(at,target)^3 / 3 applied to a tangent vector at 'at'.
+	virtual Pt cubicDistanceHessian(const Pt& at, const Pt& target, const Pt& direction) const;
+	virtual ld boxClearance(const Pt& point, const std::vector<int32_t>& sides) const;
 
 	virtual bool hasCartesianFrame() const { return false; }
 

@@ -15,6 +15,14 @@ int32_t EuclideanSpace::dimension() const noexcept {
         return _dim;
 }
 
+Pt EuclideanSpace::cubicDistanceHessian(const Pt& at, const Pt& target, const Pt& direction) const {
+	const Pt radial = logMap(at, target);
+	const ld d = tangentNorm(at, radial);
+	if (d == 0) return Pt(direction.size(), 0);
+	const ld transverse = d;
+	return direction * transverse + radial * ((2 * d - transverse) * tangentProd(at, radial, direction) / (d * d));
+}
+
 ld EuclideanSpace::dist(const Pt& a, const Pt& b) const {
         if (!isValid(a) || !isValid(b)) throw SpaceError("dist: size != dim");
         ld summ = 0.0;

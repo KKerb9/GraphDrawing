@@ -14,6 +14,8 @@ public:
 
 	bool hasCartesianFrame() const override { return true; }
 
+	bool hasEuclideanCoordinates() const override { return true; }
+        Pt cubicDistanceHessian(const Pt&, const Pt&, const Pt&) const override;
         ld dist(const Pt& a, const Pt& b) const override;
 
         ld norm(const Pt& vec) const override;

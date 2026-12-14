@@ -37,7 +37,9 @@ int main(int argc, char** argv) {
 
                 Embedding emb(graph, cfg.dimension);
 
-                InitialPlacementStrategyPtr init = createInitialPlacementStrategy(cfg.initialPlacementName);
+                LayoutAlgorithmPtr algo = createLayoutAlgorithm(cfg.algoName, cfg.saveEnergy);
+                InitialPlacementStrategyPtr init = createInitialPlacementStrategy(
+                        cfg.initialPlacementName, cfg.seedCN.value_or(cfg.seed), algo->idealLength(emb, *space, *borderPolicy), cfg.cnIterations, cfg.denoise, cfg.finiteGrid);
                 init->computeInitial(emb, *space, *borderPolicy);
                 std::vector<Pt> initialCoords;
                 std::optional<ProjectionResult> initialView;
@@ -46,7 +48,6 @@ int main(int argc, char** argv) {
                         initialView.emplace(proj->project(emb, *space, cfg.figSize, cfg.finalDimension));
                 }
 
-                LayoutAlgorithmPtr algo = createLayoutAlgorithm(cfg.algoName, cfg.saveEnergy);
                 LayoutDebug debug;
                 LayoutDebug* debugOutput = cfg.debugLayout ? &debug : nullptr;
                 auto stats = algo->computeLayout(emb, *space, *borderPolicy, debugOutput);

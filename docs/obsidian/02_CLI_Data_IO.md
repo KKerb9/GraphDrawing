@@ -88,7 +88,7 @@ printf '\n' | ./build/graph_drawing --graph SmallGraph --algo random --space hyp
 |---|---|---|
 | `--C` | Множитель идеальной длины `k`. | `1.0` |
 | `--I` | Число итераций. | `100` |
-| `--solver` | Солвер FaR. Доступны `default`, `adam`, `lbfgs`. Для `lbfgs` нужна свободная граница `default`. | `default` |
+| `--solver` | Солвер FaR. Доступны `default`, `adam`, `lbfgs`. С `lbfgs` можно выбрать `default`, а в евклидовом пространстве также `poly` с проекцией пробного шага на границу области при выходе за неё. | `default` |
 
 Параметры строки FaR для `--solver lbfgs`:
 

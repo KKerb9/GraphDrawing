@@ -77,13 +77,43 @@ Pt HyperbolicSpace::tangentToDefault(const Pt& at, const Pt& tangent) const {
         return res;
 }
 
+ld HyperbolicSpace::boxClearance(const Pt& point, const std::vector<int32_t>& sides) const {
+	ld clearance = std::numeric_limits<ld>::infinity();
+	for (size_t j = 0; j < sides.size(); ++j)
+		clearance = std::min(clearance, std::asinh(sides[j] / 2.0L) - std::asinh(std::abs(point[j])));
+	return clearance;
+}
+
+Pt HyperbolicSpace::cubicDistanceHessian(const Pt& at, const Pt& target, const Pt& direction) const {
+	const Pt radial = logMap(at, target);
+	const ld d = tangentNorm(at, radial);
+	if (d == 0) return Pt(direction.size(), 0);
+	const ld transverse = d * d / std::tanh(d);
+	return direction * transverse + radial * ((2 * d - transverse) * tangentProd(at, radial, direction) / (d * d));
+}
+
 ld HyperbolicSpace::dist(const Pt& a, const Pt& b) const {
         if (!isValid(a) || !isValid(b)) throw SpaceError("dist: size != dim");
-        Pt A = lift(a);
-        Pt B = lift(b);
-        ld arg = -lorentzProd(A, B);
-        arg = std::max(arg, 1.0L);
-        return std::acoshl(arg);
+        ld aa = 0, bb = 0, ab = 0;
+        for (int j = 0; j < _dim; ++j) {
+                aa += a[j] * a[j];
+                bb += b[j] * b[j];
+                ab += a[j] * b[j];
+        }
+        const ld product = std::sqrt(1 + aa) * std::sqrt(1 + bb);
+        const ld coshD = product - ab;
+        if (coshD - 1 > 1e-6L * product) return std::acosh(coshD);
+        const ld ra = std::sqrt(aa), rb = std::sqrt(bb);
+        if (ra == 0 || rb == 0) return std::asinh(std::max(ra, rb));
+        // Hyperbolic law of cosines in half-angle form. This also resolves
+        // nearby points at large radius where A0*B0 - dot(a,b) loses digits.
+        ld angularSq = 0;
+        for (int j = 0; j < _dim; ++j) {
+                const ld delta = a[j] / ra - b[j] / rb;
+                angularSq += delta * delta;
+        }
+        const ld radial = std::sinh((std::asinh(ra) - std::asinh(rb)) / 2);
+        return 2 * std::asinh(std::hypot(radial, std::sqrt(ra) * std::sqrt(rb) * std::sqrt(angularSq) / 2));
 }
 
 ld HyperbolicSpace::norm(const Pt& vec) const {
@@ -97,94 +127,114 @@ ld HyperbolicSpace::norm(const Pt& vec) const {
 
 Pt HyperbolicSpace::logMap(const Pt& from, const Pt& to) const {
         if (!isValid(from) || !isValid(to)) throw SpaceError("logMap: size != dim");
-        const ld EPS = 1e-15L;
-        Pt X = lift(from);
-        Pt Y = lift(to);
-
-        ld alpha = -lorentzProd(X, Y);
-        alpha = std::max(alpha, 1.0L);
-        ld d = std::acoshl(alpha);
-        if (d < EPS) return Pt(_dim, 0.0L);
-
-        Pt U(_dim + 1, 0.0L);
-        for (int32_t i = 0; i <= _dim; i++) {
-                U[i] = Y[i] - alpha * X[i];
-        }
-
-        ld uNormSq = lorentzProd(U, U);
-        if (uNormSq < EPS) return Pt(_dim, 0.0L);
-        ld uNorm = std::sqrtl(uNormSq);
-        ld coeff = d / uNorm;
-        for (int32_t i = 0; i <= _dim; i++) {
-                U[i] *= coeff;
-        }
-        return defaultToTangent(U);
+        const ld d = dist(from, to);
+        if (d == 0) return Pt(_dim, 0.0L);
+        const ld halfSinh = std::sinh(d / 2);
+        const ld coshMinusOne = 2 * halfSinh * halfSinh;
+        return ((to - from) - from * coshMinusOne) * (d / std::sinh(d));
 }
 
 Pt HyperbolicSpace::expMap(const Pt& from, const Pt& tangent) const {
-        if (!isValid(from) || !isValid(tangent)) throw SpaceError("expMap: size != dim");
-        const ld EPS = 1e-15L;
-        Pt X = lift(from);
-        Pt V = tangentToDefault(from, tangent);
-
-        ld vNormSq = lorentzProd(V, V);
-        vNormSq = std::max(vNormSq, 0.0L);
-        ld vNorm = std::sqrtl(vNormSq);
-        if (vNorm < EPS) {
+        if (from.size() != size_t(_dim) || tangent.size() != size_t(_dim))
+                throw SpaceError("expMap: dimension mismatch");
+        if (!isValid(from)) throw SpaceError("expMap: nonfinite base point");
+        if (!isValid(tangent)) throw SpaceError("expMap: nonfinite tangent");
+        const ld vNorm = tangentNorm(from, tangent);
+        if (vNorm == 0) {
                 return from;
         }
 
-        ld c = std::coshl(vNorm);
-        ld s = std::sinhl(vNorm) / vNorm;
-
-        Pt Z(_dim + 1, 0.0L);
-        for (int32_t i = 0; i <= _dim; i++) {
-                Z[i] = c * X[i] + s * V[i];
+        const ld r = norm(from);
+        ld dot = 0;
+        for (int j = 0; j < _dim; ++j) dot += from[j] * tangent[j];
+        const ld sh = std::sinh(vNorm);
+        if (dot < 0 && r > 1) {
+                // Inward motion: r*cosh(t) and the radial part of v*sinh(t)
+                // nearly cancel. Use rapidity subtraction plus the transverse correction.
+                const ld time = std::hypot(1.0L, r);
+                const ld cosAngle = (dot / r / time) / vNorm;
+                Pt transverse(_dim, 0);
+                for (int i = 0; i < _dim; ++i)
+                        for (int j = 0; j < i; ++j) {
+                                const ld area = ((from[j] * tangent[i] - from[i] * tangent[j]) / r) / vNorm;
+                                transverse[i] += (from[j] / r) * area;
+                                transverse[j] -= (from[i] / r) * area;
+                        }
+                ld sinSq = 0;
+                for (ld v : transverse) sinSq += v * v;
+                const ld radial = std::sinh(std::asinh(r) - vNorm) + time * sh * (sinSq / (1 - cosAngle));
+                return (from / r) * radial + transverse * sh;
         }
-        return defaultToTangent(Z);
+        return from * std::cosh(vNorm) + tangent * (sh / vNorm);
 }
 
 Pt HyperbolicSpace::transport(const Pt& from, const Pt& to, const Pt& tangent) const {
 	if (from == to) return tangent;
-	// Spatial components of V + <Y,V>_L (X+Y) / (1-<X,Y>_L).
-	ld xx = 0, yy = 0, xy = 0, xv = 0, yv = 0;
-	for (int32_t i = 0; i < _dim; ++i) {
-		xx += from[i] * from[i];
-		yy += to[i] * to[i];
-		xy += from[i] * to[i];
-		xv += from[i] * tangent[i];
-		yv += to[i] * tangent[i];
+	// For well-separated directions use the ambient Lorentz formula directly.
+	// Forming log_X(Y) there can lose its small transverse component in the
+	// spatial chart, even when both the input and transported vector fit.
+	const ld xTime = std::hypot(1.0L, norm(from)), yTime = std::hypot(1.0L, norm(to));
+	ld xy = 0, xv = 0, yv = 0;
+	for (int j = 0; j < _dim; ++j) {
+		xy += from[j] * to[j];
+		xv += from[j] * tangent[j];
+		yv += to[j] * tangent[j];
 	}
-	const ld xTime = std::sqrt(1.0L + xx);
-	const ld yTime = std::sqrt(1.0L + yy);
-	const ld factor = (yv - yTime * (xv / xTime)) / (1.0L + (xTime * yTime - xy));
-	Pt result = tangent;
-	for (int32_t i = 0; i < _dim; ++i) {
-		result[i] += factor * (from[i] + to[i]);
+	const ld product = xTime * yTime;
+	const ld denominator = 1 + (product - xy);
+	if (denominator > 1e-4L * product && std::abs(xy) < 0.9L * product) {
+		const ld factor = (yv - (xv / xTime) * yTime) / denominator;
+		return tangent + (from + to) * factor;
+	}
+	const ld d = dist(from, to);
+	if (d == 0) return tangent;
+	// <Y,V>_L / (1+cosh(d)) = tanh(d/2) * <log_X(Y)/d,V>_X.
+	const ld factor = std::tanh(d / 2) * tangentProd(from, logMap(from, to) / d, tangent);
+	return tangent + (from + to) * factor;
+}
+
+std::vector<Pt> HyperbolicSpace::orthonormalFrame(const Pt& at) const {
+	// In spatial coordinates the radial metric eigenvalue is 1/(1+|x|²);
+	// all Euclidean directions perpendicular to x already have intrinsic norm one.
+	const ld r = norm(at);
+	std::vector<Pt> basis(_dim, Pt(_dim));
+	if (r == 0) {
+		for (int j = 0; j < _dim; ++j) basis[j][j] = 1;
+		return basis;
+	}
+	// A Householder reflector gives the transverse basis without subtracting
+	// nearly parallel radial vectors. Choosing the sign avoids a small pivot.
+	Pt reflector = at / r;
+	const ld sign = std::copysign(1.0L, reflector[0]);
+	reflector[0] += sign;
+	const ld denominator = sign * reflector[0];
+	basis[0] = at * (std::hypot(1.0L, r) / r);
+	for (int j = 1; j < _dim; ++j) {
+		basis[j] = reflector * (-reflector[j] / denominator);
+		basis[j][j] += 1;
+	}
+	return basis;
+}
+
+ld HyperbolicSpace::tangentProd(const Pt& at, const Pt& u, const Pt& v) const {
+	// Lagrange's identity rewrites the Lorentz subtraction as an ordinary
+	// dot product of scaled components and exterior products. For u=v every
+	// term is nonnegative, including for a purely radial vector far from zero.
+	const ld time = std::hypot(1.0L, norm(at));
+	ld result = 0;
+	for (int i = 0; i < _dim; ++i) {
+		result += (u[i] / time) * (v[i] / time);
+		for (int j = i + 1; j < _dim; ++j) {
+			const ld a = (at[i] * u[j] - at[j] * u[i]) / time;
+			const ld b = (at[i] * v[j] - at[j] * v[i]) / time;
+			result += a * b;
+		}
 	}
 	return result;
 }
 
-ld HyperbolicSpace::tangentProd(
-		const Pt& at,
-		const Pt& u,
-		const Pt& v
-	) const {
-	ld uv = 0, xu = 0, xv = 0, xx = 0;
-	for (int32_t j = 0; j < _dim; ++j) {
-		uv += u[j] * v[j];
-		xu += at[j] * u[j];
-		xv += at[j] * v[j];
-		xx += at[j] * at[j];
-	}
-	return uv - xu * xv / (1 + xx);
-}
-
 ld HyperbolicSpace::tangentNorm(const Pt& at, const Pt& tangent) const {
-        Pt V = tangentToDefault(at, tangent);
-        ld resSq = lorentzProd(V, V);
-        resSq = std::max(resSq, 0.0L);
-        return std::sqrtl(resSq);
+	return std::sqrt(tangentProd(at, tangent, tangent));
 }
 
 Pt HyperbolicSpace::normalizePoint(const Pt& p, const std::vector<int32_t>& figSize) const {

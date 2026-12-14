@@ -37,8 +37,9 @@ std::optional<SolverStats> LBFGSSolver::solve(
 	LayoutDebug* debug,
 	bool saveEnergy
 ) const {
-	if (problem.borderPolicy.name() != "default")
-		throw LayoutError("FaR lbfgs requires --borderPolicy default");
+	const bool bounded = problem.borderPolicy.name() == "poly";
+	if (bounded && problem.space.name() != "euclidean")
+		throw LayoutError("FaR lbfgs with poly requires Euclidean space");
 	if (debug) *debug = {};
 	SolverStats stats(saveEnergy);
 	if (maxIters <= 0) return stats;
@@ -73,8 +74,20 @@ std::optional<SolverStats> LBFGSSolver::solve(
 	Field direction, trial(x.size()), s, y;
 	ld gamma = 1;
 
+	const auto sides = bounded ? problem.borderPolicy.placementSideSizes(space) : std::vector<int32_t>{};
+	auto restrictDirection = [&](Field& field) {
+		for (size_t i = 0; i < x.size(); ++i)
+			for (size_t j = 0; j < sides.size(); ++j) {
+				const ld limit = sides[j] / 2.0L;
+				if ((x[i][j] >= limit && field[i][j] > 0) || (x[i][j] <= -limit && field[i][j] < 0))
+					field[i][j] = 0;
+			}
+	};
 	while (true) {
-		const ld normSq = prod(x, force, force);
+		direction = force;
+		if (bounded) restrictDirection(direction);
+		const ld normSq = prod(x, direction, direction);
+		if (!std::isfinite(normSq)) throw LayoutError("FaR lbfgs: nonfinite gradient norm at accepted point");
 		if (normSq <= emb.size() * options.gradTol * options.gradTol) {
 			stats.stopReason = "gradTol";
 			break;
@@ -82,7 +95,6 @@ std::optional<SolverStats> LBFGSSolver::solve(
 		if (stats.acceptedSteps == maxIters) break;
 
 		// force = -grad, so applying the inverse Hessian gives a descent direction.
-		direction = force;
 		for (size_t i = count; i-- > 0;) {
 			const auto& h = entry(i);
 			alpha[i] = h.rho * prod(x, h.s, direction);
@@ -94,28 +106,53 @@ std::optional<SolverStats> LBFGSSolver::solve(
 			ld beta = h.rho * prod(x, h.y, direction);
 			addScaled(direction, h.s, alpha[i] - beta);
 		}
+		if (bounded) restrictDirection(direction);
 		ld slope = -prod(x, force, direction);
-		if (!(slope < 0)) {
+		if (!std::isfinite(slope) || !(slope < 0)) {
 			count = 0;
 			gamma = 1;
 			direction = force;
+			if (bounded) restrictDirection(direction);
 			slope = -normSq;
 		}
 
 		ld step = 1;
 		bool accepted = false;
 		for (int probe = 0; probe < options.maxLineSearch; ++probe, step *= 0.5L) {
-			for (size_t i = 0; i < x.size(); ++i)
+			ld predicted = step * slope;
+			if (bounded) predicted = 0;
+			bool validTrial = true;
+			for (size_t i = 0; i < x.size(); ++i) {
 				trial[i] = space.expMap(x[i], direction[i] * step);
+				if (!space.isValid(trial[i])) {
+					validTrial = false;
+					break;
+				}
+				if (bounded) {
+					for (size_t j = 0; j < sides.size(); ++j) {
+						const ld limit = sides[j] / 2.0L;
+						trial[i][j] = std::clamp(trial[i][j], -limit, limit);
+						predicted -= force[i][j] * (trial[i][j] - x[i][j]);
+					}
+				}
+			}
+			if (!validTrial || (bounded && !(predicted < 0))) continue;
 			const ld energy = problem.energy(trial);
 			++stats.energyEvaluations;
-			if (std::isfinite(energy) && energy <= *stats.finalEnergy + 1e-4L * step * slope) {
+			if (std::isfinite(energy) && energy <= *stats.finalEnergy + 1e-4L * predicted) {
 				stats.finalEnergy = energy;
 				accepted = true;
 				break;
 			}
 		}
 		if (!accepted) {
+			// A correction from another active set can fail on the projected path.
+			// Retry from the same point along the feasible negative gradient.
+			if (bounded && count > 0) {
+				count = 0;
+				gamma = 1;
+				continue;
+			}
 			stats.stopReason = "lineSearchFailed";
 			break;
 		}
@@ -139,7 +176,9 @@ std::optional<SolverStats> LBFGSSolver::solve(
 				transport(entry(i).y);
 			}
 			s = direction;
-			scale(s, step);
+			if (bounded) {
+				for (size_t i = 0; i < x.size(); ++i) s[i] = trial[i] - x[i];
+			} else scale(s, step);
 			transport(s);
 			y.swap(force);
 			transport(y);

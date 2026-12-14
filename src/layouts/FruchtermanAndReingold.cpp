@@ -21,6 +21,19 @@ FruchtermanAndReingoldLayout::FruchtermanAndReingoldLayout(
 )
 	: LayoutAlgorithm("far"), ITERS(iters), C(c), saveEnergy(saveEnergy), solver(createFaRSolver(solverName, options, adam)) {}
 
+ld FruchtermanAndReingoldLayout::computeEnergy(const Embedding& emb, const Space& space,
+		const BorderPolicy& border, ld idealLength) {
+	return FaRProblem{emb.getGraph(), space, border, idealLength}.energy(emb.getCoords());
+}
+
+ld FruchtermanAndReingoldLayout::idealLength(const Embedding& emb, const Space& space, const BorderPolicy& borderPolicy) const {
+	const Comparator cmp(1e-12);
+	const ld volume = borderPolicy.domainVolume(space);
+	return emb.size() > 0 && cmp.sgn(volume) != -1
+		? C * std::powl(volume / emb.size(), 1.0L / space.dimension())
+		: 1;
+}
+
 std::optional<SolverStats> FruchtermanAndReingoldLayout::computeLayout(
 	Embedding& emb,
 	const Space& space,
@@ -28,11 +41,7 @@ std::optional<SolverStats> FruchtermanAndReingoldLayout::computeLayout(
 	LayoutDebug* debug
 ) const {
 	assert(space.dimension() == emb.dimension());
-	const Comparator cmp(1e-12);
-	const ld volume = borderPolicy.domainVolume(space);
-	const ld k = emb.size() > 0 && cmp.sgn(volume) != -1
-		? C * std::powl(volume / emb.size(), 1.0L / space.dimension())
-		: 1;
+	const ld k = idealLength(emb, space, borderPolicy);
 	const FaRProblem problem{emb.getGraph(), space, borderPolicy, k};
 	return solver->solve(emb, problem, ITERS, debug, saveEnergy);
 }

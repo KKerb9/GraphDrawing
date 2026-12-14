@@ -8,6 +8,36 @@
 
 namespace gd {
 
+std::vector<Pt> Space::orthonormalFrame(const Pt& at) const {
+	std::vector<Pt> frame;
+	for (size_t j = 0; j < at.size(); ++j) {
+		Pt v(at.size(), 0);
+		v[j] = 1;
+		for (const Pt& e : frame) v -= e * tangentProd(at, v, e);
+		const ld norm = tangentNorm(at, v);
+		if (!(norm > 0) || !std::isfinite(norm)) throw SpaceError("singular tangent frame");
+		frame.push_back(v / norm);
+	}
+	return frame;
+}
+
+ld Space::boxClearance(const Pt& point, const std::vector<int32_t>& sides) const {
+	ld clearance = std::numeric_limits<ld>::infinity();
+	for (size_t j = 0; j < sides.size(); ++j)
+		clearance = std::min(clearance, sides[j] / 2.0L - std::abs(point[j]));
+	return clearance;
+}
+
+Pt Space::cubicDistanceHessian(const Pt& at, const Pt& target, const Pt& direction) const {
+	// Central covariant derivative of -dist(p,target) * log_p(target).
+	const ld h = 1e-5L;
+	auto gradientAt = [&](ld step) {
+		const Pt p = expMap(at, direction * step);
+		return transport(p, at, logMap(p, target) * -dist(p, target));
+	};
+	return (gradientAt(h) - gradientAt(-h)) / (2 * h);
+}
+
 ld Space::determinantBareiss(std::vector<std::vector<ld>> a) {
 	const ld EPS = 1e-18L;
 	int32_t n = static_cast<int32_t>(a.size());

@@ -205,11 +205,21 @@ class FaRSolverTest(unittest.TestCase):
                 self.assertEqual(data["solverStats"]["acceptedSteps"], 0)
                 self.assertIsNone(data["layoutDisp"])
 
+    def test_lbfgs_poly(self):
+        data = self.result(["--solver", "lbfgs", "--I", "30", "--saveEnergy"],
+                           graph="isolated", border="poly")
+        energies = [e for _, e in data["energyHistory"]]
+        self.assertTrue(energies)
+        self.assertTrue(all(b <= a for a, b in zip(energies, energies[1:])))
+        self.assertEqual(data["solverStats"]["stopReason"], "gradTol")
+        # Two disconnected vertices repel until they reach opposite walls (box width 4).
+        self.assertAlmostEqual(energies[-1], -8 * math.log(4))
+
     def test_lbfgs_options(self):
         zero = self.result(["--solver", "lbfgs", "--I", "0"])
         self.assertEqual(zero["solverStats"], dict(acceptedSteps=0, energyEvaluations=0,
                          gradientEvaluations=0, finalEnergy=None, stopReason="iterationLimit"))
-        for flags, border in [(["--solver", "lbfgs"], "poly"), (["--gradTol", "0"], "default"),
+        for flags, border in [(["--gradTol", "0"], "default"),
                               (["--solver", "lbfgs", "--history", "0"], "default")]:
             self.assertNotEqual(self.run_far(flags, border=border).returnCode, 0)
 

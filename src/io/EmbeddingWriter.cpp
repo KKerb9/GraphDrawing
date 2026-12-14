@@ -93,6 +93,11 @@ void writeEmbeddingJson(
 	out << "  \"space\": \"" << cfg.spaceName << "\",\n";
 	out << "  \"drawing_space\": \"" << drawingSpace.name() << "\",\n";
 	out << "  \"initial_placement\": \"" << cfg.initialPlacementName << "\",\n";
+	if ((cfg.initialPlacementName == "cn" || cfg.initialPlacementName == "combo") && cfg.seedCN)
+		out << "  \"seedCN\": " << *cfg.seedCN << ",\n";
+	if (cfg.initialPlacementName == "cn" || cfg.initialPlacementName == "combo")
+		out << "  \"finiteFrid\": " << (cfg.finiteGrid ? "true" : "false") << ",\n";
+	if (cfg.initialPlacementName == "cn" || cfg.initialPlacementName == "combo") out << "  \"denoise\": " << (cfg.denoise ? "true" : "false") << ",\n";
 	out << "  \"projection\": \"" << cfg.projectionName << "\",\n";
 	out << "  \"seed\": " << cfg.seed << ",\n";
         out << "  \"dimension\": " << res.dimension() << ",\n";
