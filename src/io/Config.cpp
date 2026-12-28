@@ -1,4 +1,5 @@
 #include "Config.h"
+#include <charconv>
 #include <cmath>
 
 #include <cstdlib>
@@ -41,13 +42,16 @@ void printHelp() {
 	std::cerr << "; default: default; params are read from stdin depending on border policy model)\n";
 	std::cerr << "\t--initial-placement <name> (";
 	for (const auto& n : INITIAL_PLACEMENT_NAMES) std::cerr << n << ", ";
-	std::cerr << "; default: zero)\n";
+	std::cerr << "; default: random for spherical, otherwise zero)\n";
 	std::cerr << "\t--debugLayout include final iteration temperature and forces in the output JSON\n";
+	std::cerr << "\t--saveEnergy include FaR energy after each completed iteration in the output JSON\n";
 	std::cerr << "\t--storeInitial include coordinates before layout in the output JSON\n";
 	std::cerr << "\t--projection <name> (";
 	for (const auto& n : PROJECTION_NAMES) std::cerr << n << ", ";
-	std::cerr << "; default: poincare for H2, otherwise identity or orthogonal)\n";
-	std::cerr << "\t--dim computation dimension (default: 2)\n";
+	std::cerr << "; default: orthogonal for spherical, poincare for H2, otherwise identity or orthogonal)\n";
+	std::cerr << "\t--dim computation dimension (default: 2, spherical S^n uses n+1 coordinates)\n";
+	std::cerr << "\t--space spherical requires --algo random --borderPolicy default "
+	             "--initial-placement random --projection orthogonal (defaults for spherical)\n";
 	std::cerr << "\t--2d final visualization dimension is 2 (default)\n";
 	std::cerr << "\t--3d final visualization dimension is 3\n";
 	std::cerr << "\t--FS <n1,n2,...> result figure size: exactly <final dimension> integers (default: 100 each)\n";
@@ -56,7 +60,7 @@ void printHelp() {
 	std::cerr << "\t--dataset <path> (default: samples/dataset.json)\n";
 	std::cerr << "\t--output <path> (default: out/<graph>_<algo>.json)\n";
 	std::cerr << "\t--help\n";
-	std::cerr << "--algo far: one line after start: --C x --I n --solver default|adam|lbfgs (adam: --lr 0.001 --lrSchedule constant|timeDecay|cosine|oneCycle, --s0, --minRatio, --peakFraction; lbfgs: --history 10 --maxLineSearch 20 --gradTol 1e-6) or empty = defaults (FigSize via --FS)\n";
+	std::cerr << "--algo far: one line after start: --C x --I n --solver default|adam|lbfgs [--saveEnergy] (adam: --lr 0.001 --lrSchedule constant|timeDecay|cosine|oneCycle, --s0, --minRatio, --peakFraction; lbfgs: --history 10 --maxLineSearch 20 --gradTol 1e-6) or empty = defaults (FigSize via --FS)\n";
 }
 
 constexpr int32_t kDefaultFaRIters = 100;
@@ -142,13 +146,17 @@ Config parseArgs(int argc, char** argv) {
 		} else if (arg == "--initial-placement") {
 			if (i + 1 >= argc) throw ConfigError("--initial-placement requires a value");
 			cfg.initialPlacementName = argv[++i];
+			if (cfg.initialPlacementName.empty()) throw ConfigError("--initial-placement requires a value");
 		} else if (arg == "--debugLayout") {
 			cfg.debugLayout = true;
+		} else if (arg == "--saveEnergy") {
+			cfg.saveEnergy = true;
 		} else if (arg == "--storeInitial") {
 			cfg.storeInitial = true;
 		} else if (arg == "--projection") {
 			if (i + 1 >= argc) throw ConfigError("--projection requires a value");
 			cfg.projectionName = argv[++i];
+			if (cfg.projectionName.empty()) throw ConfigError("--projection requires a value");
 		} else if (arg == "--dataset") {
 			if (i + 1 >= argc) throw ConfigError("--dataset requires a value");
 			cfg.datasetPath = argv[++i];
@@ -157,7 +165,13 @@ Config parseArgs(int argc, char** argv) {
 			cfg.outputPath = argv[++i];
 		} else if (arg == "--dim") {
 			if (i + 1 >= argc) throw ConfigError("--dim requires a value");
-			cfg.dimension = std::stoi(argv[++i]);
+			const std::string value = argv[++i];
+			const char* start = value.data();
+			const char* end = start + value.size();
+			if (value.size() > 1 && value[0] == '+' && value[1] != '-') start++;
+			auto parsed = std::from_chars(start, end, cfg.dimension);
+			if (parsed.ec != std::errc{} || parsed.ptr != end)
+				throw ConfigError("--dim must be an int32 value");
 		} else if (arg == "--2d") {
 			cfg.finalDimension = 2;
 		} else if (arg == "--3d") {
@@ -208,8 +222,9 @@ Config parseArgs(int argc, char** argv) {
 	if (cfg.borderPolicyName.empty()) {
 		cfg.borderPolicyName = "default";
 	}
+	bool spherical = cfg.spaceName == "spherical";
 	if (cfg.initialPlacementName.empty()) {
-		cfg.initialPlacementName = "zero";
+		cfg.initialPlacementName = spherical ? "random" : "zero";
 	}
 	if (cfg.datasetPath.empty()) {
 		cfg.datasetPath = "samples/dataset.json";
@@ -218,7 +233,17 @@ Config parseArgs(int argc, char** argv) {
 		cfg.outputPath = "out/" + cfg.graphName + "_" + cfg.algoName + ".json";
 	}
 
-	if (cfg.finalDimension > cfg.dimension) {
+	if (spherical) {
+		if (cfg.dimension < 1 || cfg.dimension == std::numeric_limits<int32_t>::max())
+			throw ConfigError("spherical: --dim must be between 1 and 2147483646");
+		if (cfg.finalDimension > cfg.dimension + 1)
+			throw ConfigError("spherical: final dimension > --dim + 1");
+		if (cfg.projectionName.empty()) cfg.projectionName = "orthogonal";
+		if (cfg.algoName != "random") throw ConfigError("spherical requires --algo random");
+		if (cfg.borderPolicyName != "default") throw ConfigError("spherical requires --borderPolicy default");
+		if (cfg.initialPlacementName != "random") throw ConfigError("spherical requires --initial-placement random");
+		if (cfg.projectionName != "orthogonal") throw ConfigError("spherical requires --projection orthogonal");
+	} else if (cfg.finalDimension > cfg.dimension) {
 		throw ConfigError("final dimension > computation dimension");
 	}
 	if (cfg.projectionName.empty()) {
@@ -258,7 +283,7 @@ static AdamSchedule parseAdamSchedule(const std::string& value) {
 
 // используется в фабрике при создании
 FaRInteractiveParams readFaRInteractiveParams(std::istream& in, std::ostream& out) {
-	out << "FaR (--C --I --solver; adam: --lr --lrSchedule --s0 --minRatio --peakFraction; lbfgs: --history --maxLineSearch --gradTol), empty = defaults: " << std::flush;
+	out << "FaR (--C --I --solver --saveEnergy; adam: --lr --lrSchedule --s0 --minRatio --peakFraction; lbfgs: --history --maxLineSearch --gradTol), empty = defaults: " << std::flush;
 	std::string line;
 	if (!std::getline(in, line)) {
 		throw ConfigError("FaR: EOF");
@@ -271,6 +296,10 @@ FaRInteractiveParams readFaRInteractiveParams(std::istream& in, std::ostream& ou
 	std::istringstream ls(line);
 	std::string flag;
 	while (ls >> flag) {
+		if (flag == "--saveEnergy") {
+			params.saveEnergy = true;
+			continue;
+		}
 		const bool lbfgsOption = flag == "--history" || flag == "--maxLineSearch" || flag == "--gradTol";
 		const bool adamOption = flag == "--lr" || flag == "--lrSchedule" || flag == "--s0"
 			|| flag == "--minRatio" || flag == "--peakFraction";

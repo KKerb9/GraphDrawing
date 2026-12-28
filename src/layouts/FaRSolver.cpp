@@ -7,16 +7,27 @@ namespace gd {
 
 namespace {
 
+void recordIteration(SolverStats& stats, ld energy) {
+	stats.energyHistory->push_back(energy);
+	stats.finalEnergy = energy;
+	stats.acceptedSteps++;
+	stats.energyEvaluations++;
+	stats.gradientEvaluations++;
+}
+
 class DefaultFaRSolver final : public FaRSolver {
 public:
 	std::optional<SolverStats> solve(
 		Embedding& emb,
 		const FaRProblem& problem,
 		int32_t maxIters,
-	        LayoutDebug* debug
+		LayoutDebug* debug,
+		bool saveEnergy
 	) const override {
+		std::optional<SolverStats> stats;
+		if (saveEnergy) stats.emplace(true);
 		if (debug) *debug = {};
-		if (emb.size() == 0) return std::nullopt;
+		if (emb.size() == 0) return stats;
 
 		const Comparator cmp(1e-12);
 		ld temperature = problem.k;
@@ -32,13 +43,14 @@ public:
 				const Pt next = problem.space.expMap(pos, step);
 				emb.setPos(v, problem.borderPolicy.normalizePoint(problem.space, next));
 			}
+			if (stats) recordIteration(*stats, problem.energy(emb.getCoords()));
 			if (capture) {
 				capture->temperature = temperature;
 				capture->disp = std::move(disp);
 			}
 			temperature *= (4LL * it <= maxIters) ? 0.85 : 0.95;
 		}
-		return std::nullopt;
+		return stats;
 	}
 };
 
@@ -51,10 +63,13 @@ public:
 		Embedding& emb,
 		const FaRProblem& problem,
 		int32_t maxIters,
-		LayoutDebug* debug
+		LayoutDebug* debug,
+		bool saveEnergy
 	) const override {
+		std::optional<SolverStats> stats;
+		if (saveEnergy) stats.emplace(true);
 		if (debug) *debug = {};
-		if (emb.size() == 0 || maxIters <= 0) return std::nullopt;
+		if (emb.size() == 0 || maxIters <= 0) return stats;
 
 		constexpr ld beta1 = 0.9L, beta2 = 0.999L, eps = 1e-8L;
 		const Space& space = problem.space;
@@ -99,9 +114,10 @@ public:
 				if (!cartesian && !last) m = space.transport(pos, next, m);
 				emb.setPos(v, next);
 			}
+			if (stats) recordIteration(*stats, problem.energy(emb.getCoords()));
 			if (capture) capture->disp = std::move(forces);
 		}
-		return std::nullopt;
+		return stats;
 	}
 };
 

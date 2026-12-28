@@ -86,8 +86,9 @@ finalDim == emb.dimension()
 Работает только для:
 
 ```text
-space.name() == "euclidean"
-finalDim <= emb.dimension()
+space.name() == "euclidean" || space.name() == "spherical"
+0 < finalDim <= emb.dimension()
+emb.dimension() == space.dimension()
 ```
 
 Берет первые `finalDim` координат:
@@ -198,7 +199,7 @@ y = A k
 | Проекция | Вход | Выход | Ограничение |
 |---|---|---|---|
 | `identity` | Euclidean | Euclidean | `finalDim == emb.dimension()` |
-| `orthogonal` | Euclidean | Euclidean | `finalDim <= emb.dimension()` |
+| `orthogonal` | Euclidean, Spherical | Euclidean | `0 < finalDim <= emb.dimension()` |
 | `poincare` | Hyperbolic | Poincare | Только `H2 -> 2D` |
 | `kleinOrthogonal` | Hyperbolic | Klein | `Hn -> 2D`, первые две оси камеры |
 | `kleinBestView` | Hyperbolic | Klein | `Hn -> 2D`, выбор лучшей из случайных камер |

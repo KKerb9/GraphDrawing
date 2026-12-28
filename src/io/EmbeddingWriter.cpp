@@ -117,9 +117,20 @@ void writeEmbeddingJson(
 		    << ", \"energyEvaluations\": " << stats->energyEvaluations
 		    << ", \"gradientEvaluations\": " << stats->gradientEvaluations
 		    << ", \"stopReason\": \"" << stats->stopReason << "\", \"finalEnergy\": ";
-		if (stats->finalEnergy) out << std::setprecision(std::numeric_limits<ld>::max_digits10) << *stats->finalEnergy;
+		if (stats->finalEnergy && std::isfinite(*stats->finalEnergy)) out << std::setprecision(std::numeric_limits<ld>::max_digits10) << *stats->finalEnergy;
 		else out << "null";
 		out << "},\n";
+		if (stats->energyHistory) {
+			out << "  \"energyHistory\": [" << std::setprecision(std::numeric_limits<ld>::max_digits10);
+			for (size_t i = 0; i < stats->energyHistory->size(); i++) {
+				ld energy = (*stats->energyHistory)[i];
+				out << (i ? ", " : "") << "[" << i + 1 << ", ";
+				if (std::isfinite(energy)) out << energy;
+				else out << "null";
+				out << "]";
+			}
+			out << "],\n";
+		}
 	}
 	if (debug) writeLayoutDebug(out, *debug);
 	if (initialView) writeNodes(out, "initialNodes", *initialView);

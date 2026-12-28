@@ -158,7 +158,7 @@ CLI
 | `--algo <name>` | Алгоритм: `random`, `far`. | `random` |
 | `--space <name>` | Пространство: `euclidean`, `hyperbolic`, `spherical`. | `euclidean` |
 | `--borderPolicy <name>` | Политика границ: `default`, `poly`. | `default` |
-| `--initial-placement <name>` | Начальная расстановка: `zero`, `random`, `uniform`. | `zero` |
+| `--initial-placement <name>` | Начальная расстановка: `zero`, `random`, `uniform`. | `random` для сферы, иначе `zero` |
 | `--storeInitial` | Записать в `initialCoords` все координаты вершин до алгоритма раскладки и проекции, в порядке их индексов. | Выключен |
 | `--debugLayout` | Сохранить силы последней итерации в `layoutDisp` и температуру `T` для `default`. При `adam` и `lbfgs` поле `T` равно `null`. | Выключен |
 | `--projection <name>` | Проекция: `identity`, `orthogonal`, `poincare`. | Автовыбор |
@@ -173,13 +173,13 @@ CLI
 
 ### 5.2. Автовыбор проекции
 
-Если пользователь не передал `--projection`, логика такая:
+На сфере автоматически выбирается `orthogonal`. Для остальных пространств действуют следующие правила.
 
 1. Если `space == "hyperbolic"`, `dimension == 2`, `finalDimension == 2`, выбирается `poincare`.
 2. Иначе если `dimension > finalDimension`, выбирается `orthogonal`.
 3. Иначе выбирается `identity`.
 
-Важно: `orthogonal` и `identity` сейчас реализованы только для `euclidean`. Поэтому, например, `--space hyperbolic --dim 3 --2d` без явной проекции автоматически выберет `orthogonal`, а затем упадет в `OrthogonalProjection`, потому что она принимает только Euclidean space.
+Для `--space hyperbolic --dim 3 --2d` нужно явно выбрать поддерживаемую проекцию, поскольку `OrthogonalProjection` работает только с евклидовым пространством и сферой.
 
 ### 5.3. Формат `--FS`
 
@@ -233,14 +233,11 @@ printf '\n\n' | ./build/graph_drawing --graph LargeGraph --algo far --space hype
 
 Первая пустая строка относится к `BorderPolicy default`, вторая - к `far`.
 
-### 5.5. Текущие несоответствия в CLI
+### 5.5. Сфера
 
-В `SPACE_NAMES` есть `spherical`, но `createSpace` поддерживает только:
-
-- `euclidean`;
-- `hyperbolic`.
-
-Поэтому `--space spherical` пройдет первичную проверку `Config::isValid`, но затем упадет в `createSpace`.
+На единичной сфере `--dim n` задаёт внутреннюю размерность, а `Pt` содержит $n+1$ координат.
+Доступны `--algo random --initial-placement random --borderPolicy default --projection orthogonal`.
+Метрики описывают евклидов рисунок. Геометрия и поведение в антиподах описаны в [контракте Space](docs/obsidian/04_Space_Interface.md#sphericalspace).
 
 ## 6. Форматы данных
 
@@ -1162,14 +1159,14 @@ areEuclideanSegmentsCrossing2D(K(a), K(b), K(c), K(d))
 |---|---:|---|
 | `euclidean` | Да | `EuclideanSpace` |
 | `hyperbolic` | Да | `HyperbolicSpace` |
-| `spherical` | Нет | - |
+| `spherical` | Да | `SphericalSpace` |
 
 ### 12.2. Пространства после проекции
 
 | Проекция | Входное пространство | Выходное пространство |
 |---|---|---|
 | `identity` | `euclidean` | `EuclideanSpace(finalDim)` |
-| `orthogonal` | `euclidean` | `EuclideanSpace(finalDim)` |
+| `orthogonal` | `euclidean`, `spherical` | `EuclideanSpace(finalDim)` |
 | `poincare` | `hyperbolic`, только `H2` | `PoincareSpace(2, radius)` |
 
 ### 12.3. Что сейчас не поддерживается
@@ -1179,7 +1176,7 @@ areEuclideanSegmentsCrossing2D(K(a), K(b), K(c), K(d))
 - `hyperbolic dim=3 -> --2d`;
 - `hyperbolic dim=4 -> --2d`;
 - `hyperbolic dim=3 -> --3d` через Poincare ball;
-- `spherical`;
+- FaR на сфере;
 - PoincareSpace размерности выше 2;
 - общая проекция неевклидовых пространств в 2D/3D.
 
@@ -1484,7 +1481,7 @@ finalDim == emb.dimension()
 
 ### 14.4. OrthogonalProjection
 
-Работает только для `space.name() == "euclidean"`.
+Работает для `euclidean` и `spherical`. Перед срезом координат проверяет валидность каждой точки.
 
 Требует:
 
@@ -1941,10 +1938,10 @@ python3 render.py out/LargeGraph_far.json -o out/LargeGraph_far.png
 
 ### 20.1. Ограничения пространств и проекций
 
-1. `spherical` указан в config, но не реализован.
+1. Для `spherical` доступна только раскладка `random`.
 2. `PoincareProjection` поддерживает только `H2 -> 2D`.
 3. `PoincareSpace` поддерживает только `dim = 2`.
-4. `IdentityProjection` и `OrthogonalProjection` поддерживают только Euclidean space.
+4. `IdentityProjection` поддерживает евклидово пространство, `OrthogonalProjection` также поддерживает сферу.
 5. Не реализована общая визуализация `hyperbolic dim > 2` в 2D/3D.
 
 ### 20.2. Ограничения metrics
@@ -1966,7 +1963,7 @@ python3 render.py out/LargeGraph_far.json -o out/LargeGraph_far.png
 
 1. `--FS 50 50` не работает, потому что `--FS` читает один argv-токен.
 2. Параметры `far` и `borderPolicy` читаются из stdin, а не из обычного CLI.
-3. `--space spherical` проходит список допустимых имен, но падает при создании пространства.
+3. На сфере поддерживается только `--borderPolicy default`.
 4. Ветка `poly` для border policy есть в парсере stdin, но недоступна как реальная policy.
 
 ### 20.5. Ограничения data/core
@@ -2057,7 +2054,7 @@ camera/projection plane
 --FS 50 50
 ```
 
-3. Убрать `spherical` из допустимых имен до реализации.
+3. Согласовать обработку антиподов и выбор масштаба FaR для `spherical`.
 4. Убрать или реализовать `poly`.
 5. Сделать ошибки автовыбора проекции более ранними и понятными.
 

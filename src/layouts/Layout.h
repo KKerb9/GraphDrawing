@@ -20,6 +20,11 @@ public:
 };
 
 struct SolverStats {
+	explicit SolverStats(bool saveEnergy = false) {
+		if (saveEnergy) energyHistory.emplace();
+	}
+
+	std::optional<std::vector<ld>> energyHistory;
 	int32_t acceptedSteps = 0;
 	int64_t energyEvaluations = 0;
 	int64_t gradientEvaluations = 0;
@@ -55,6 +60,6 @@ protected:
 
 using LayoutAlgorithmPtr = std::unique_ptr<LayoutAlgorithm>;
 
-LayoutAlgorithmPtr createLayoutAlgorithm(const std::string& name);
+LayoutAlgorithmPtr createLayoutAlgorithm(const std::string& name, bool saveEnergy = false);
 
 } // namespace gd

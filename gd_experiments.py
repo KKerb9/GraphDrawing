@@ -245,6 +245,8 @@ def runTest(
 	metrics = data.get("metrics", {})
 	row = {key: metrics.get(key, np.nan) for key in metricKeys}
 	row.update(data.get("solverStats", {}))
+	if "energyHistory" in data:
+		row["energyHistory"] = data["energyHistory"]
 	row.update({
 		"run": 1,
 		"returnCode": process.returncode,
@@ -462,6 +464,24 @@ def setImageScore(df: pd.DataFrame, run: int, score: float) -> pd.DataFrame:
 		raise ValueError("setImageScore: run not found")
 	df.loc[mask, "imageScore"] = float(score)
 	return df
+
+
+def showEnergy(dataDF: pd.DataFrame, run: int) -> list[tuple[int, Optional[float]]]:
+	"""Возвращает пары (итерация, энергия) для запуска с флагом --saveEnergy.
+
+	Нумерация начинается с 1 после первого шага. При нуле шагов список пуст,
+	а бесконечной или неопределённой энергии соответствует None.
+	"""
+	rows = dataDF.loc[dataDF["run"] == run]
+	if len(rows) != 1:
+		raise ValueError("showEnergy: run not found or not unique")
+	row = rows.iloc[0]
+	if row.get("returnCode", 0) != 0:
+		raise RuntimeError(f"graph_drawing failed for run {run}: {row.get('stderr', '')}")
+	points = row.get("energyHistory")
+	if not isinstance(points, list):
+		raise ValueError(f"showEnergy: no energy history for run {run}; use --saveEnergy")
+	return [(iteration, energy) for iteration, energy in points]
 
 
 def renderRun(

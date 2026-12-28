@@ -10,10 +10,10 @@ source: ../../PROJECT_REPORT.md
 
 ## Ограничения пространств и проекций
 
-1. `spherical` указан в config, но не реализован.
+1. Для `spherical` доступна раскладка `random`. Для FaR нужны правила обработки антиподов и выбора масштаба.
 2. [[09_Projections#PoincareProjection|PoincareProjection]] поддерживает только `H2 -> 2D`.
 3. [[07_PoincareSpace|PoincareSpace]] поддерживает только `dim = 2`.
-4. `IdentityProjection` и `OrthogonalProjection` поддерживают только Euclidean space.
+4. `IdentityProjection` поддерживает евклидово пространство, `OrthogonalProjection` также поддерживает сферу.
 5. `kleinOrthogonal` и `kleinBestView` реализуют `hyperbolic dim >= 2 -> 2D`, но общей визуализации `H^n -> 3D` нет.
 
 ## Ограничения metrics
@@ -39,7 +39,7 @@ source: ../../PROJECT_REPORT.md
 
 1. `--FS 50 50` не работает, потому что `--FS` читает один argv-токен.
 2. Параметры `far` и `borderPolicy` читаются из stdin, а не из обычного CLI.
-3. `--space spherical` проходит список допустимых имен, но падает при создании пространства.
+3. На сфере поддерживается только `--borderPolicy default`.
 4. Ветка `poly` для border policy есть в парсере stdin, но недоступна как реальная policy.
 
 Подробнее: [[02_CLI_Data_IO|CLI, данные и I/O]].
@@ -108,6 +108,6 @@ source: ../../PROJECT_REPORT.md
 Также:
 
 - разрешить `--FS 50 50`;
-- убрать `spherical` до реализации;
+- согласовать параметры FaR для компактной сферы;
 - убрать или реализовать `poly`;
 - сделать ошибки автовыбора проекции более ранними.

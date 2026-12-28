@@ -5,6 +5,7 @@
 
 #include "EuclideanSpace.h"
 #include "HyperbolicSpace.h"
+#include "SphericalSpace.h"
 
 namespace gd {
 
@@ -87,6 +88,9 @@ SpacePtr createSpace(const std::string& spaceName, int32_t dim) {
 	}
 	if (spaceName == "hyperbolic") {
 		return std::make_unique<HyperbolicSpace>(dim);
+	}
+	if (spaceName == "spherical") {
+		return std::make_unique<SphericalSpace>(dim);
 	}
 	throw SpaceError("createSpace: unknown space name: " + spaceName);
 }

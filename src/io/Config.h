@@ -30,6 +30,7 @@ struct Config {
 	uint32_t seed = 0;
 	bool storeInitial = false;
 	bool debugLayout = false;
+	bool saveEnergy = false;
 	int32_t cameraCandidates = 1000;
 	std::vector<int32_t> figSize;
 
@@ -44,6 +45,7 @@ struct FaRInteractiveParams {
 	std::string solver = "default";
 	LBFGSOptions lbfgs{};
 	AdamOptions adam{};
+	bool saveEnergy = false;
 };
 
 FaRInteractiveParams readFaRInteractiveParams(std::istream& in, std::ostream& out);
