@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "../io/Config.h"
+#include "../spaces/SphericalSpace.h"
 
 namespace gd {
 
@@ -37,6 +38,7 @@ Pt DefaultBorderPolicy::normalizePoint(const Space& space, const Pt& point) cons
 }
 
 Pt DefaultBorderPolicy::randomPoint(const Space& space) const {
+	if (auto sphere = dynamic_cast<const SphericalSpace*>(&space)) return sphere->randomPoint(_rng);
 	int32_t dim = space.dimension();
 	Pt p(dim, 0.0L);
 	constexpr ld halfSide = kDefaultPlacementSide / 2.0L;

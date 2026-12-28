@@ -30,6 +30,23 @@ from gd_experiments import displayTwo, renderInitial, renderRun
 displayTwo(renderInitial(mainPath, res, 1), renderRun(mainPath, res, 1))
 ```
 
+## Сфера
+
+```sh
+printf '\n' | ./build/graph_drawing --graph SmallGraph --space spherical --dim 2 --3d --seed 42 --storeInitial --output out/sphere.json
+```
+
+Для единичной сферы $S^n$ флаг `--dim n` задаёт внутреннюю размерность.
+Точки и касательные векторы имеют $n+1$ координат. Например, $S^2$ можно
+показать в 2D или 3D, а $S^1$ — только в 2D. Пустая строка задаёт параметры
+политики границы `default`.
+
+На сфере доступны начальная расстановка и раскладка `random` с равномерной
+выборкой по сфере. Проекция `orthogonal` использует первые две или три
+координаты. `initialCoords` хранит исходные точки, а `nodes` и `metrics`
+описывают евклидов рисунок после центрирования и масштабирования.
+Поддержка FaR на сфере пока не включена.
+
 ## Итоговая асимптотика
 Формула для итоговой асимптотики: $$\mathcal{O}(\text{Reader}) + \mathcal{O}(\text{InitialPlacement}) + \mathcal{O}(LayoutAlgoRun) + \mathcal{O}(Project) + \mathcal{O}(ComputeMetrics) + \mathcal{O}(\text{Writer})$$
 
@@ -46,10 +63,10 @@ displayTwo(renderInitial(mainPath, res, 1), renderRun(mainPath, res, 1))
 \mathcal{O}(\text{Dim}), \text{ Euclidean} \\
 \mathcal{O}(\text{Dim}^3), \text{ Lorentzian} \\
 \mathcal{O}(1), \text{ Poincare} \\
-\mathcal{O}(1), \text{ Klein}
+\mathcal{O}(1), \text{ Klein, Spherical}
 \end{cases}$
 - $\mathcal{O}(\text{Project}) = \begin{cases}
-\mathcal{O}(\text{N} \times \text{FinalDim}), \text{ Ortogonal} \\
+\mathcal{O}(\text{N} \times \text{Dim}), \text{ Orthogonal} \\
 \mathcal{O}(\text{N} \times \text{Dim}), \text{ Identity} \\
 \mathcal{O}(\text{N}), \text{ Poincare} \\
 \mathcal{O}(\text{N} \times \text{Dim}), \text{ KleinOrtogonal} \\

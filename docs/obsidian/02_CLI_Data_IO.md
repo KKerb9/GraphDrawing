@@ -18,8 +18,8 @@ source: ../../PROJECT_REPORT.md
 | `--algo <name>` | `random`, `far`. | `random` |
 | `--space <name>` | `euclidean`, `hyperbolic`, `spherical`. | `euclidean` |
 | `--borderPolicy <name>` | `default`, `poly`. | `default` |
-| `--initial-placement <name>` | `zero`, `random`, `uniform`. | `zero` |
-| `--storeInitial` | Сохранить в JSON массив `initialCoords`: строка с индексом вершины содержит все `--dim` координат сразу после начальной расстановки. | Выключен |
+| `--initial-placement <name>` | `zero`, `random`, `uniform`. | `random` для сферы, иначе `zero` |
+| `--storeInitial` | Сохранить в JSON массив `initialCoords` со всеми координатами начальной расстановки. На сфере их `n+1`, в остальных моделях `n`. | Выключен |
 | `--debugLayout` | Сохранить силы последней итерации в `layoutDisp` и температуру `T` для `default`. При `adam` и `lbfgs` поле `T` равно `null`. | Выключен |
 | `--projection <name>` | `identity`, `orthogonal`, `poincare`, `kleinOrthogonal`, `kleinBestView`. | Автовыбор |
 | `--dim <n>` | Размерность вычислительного пространства. | `2` |
@@ -34,13 +34,15 @@ source: ../../PROJECT_REPORT.md
 
 ## Автовыбор проекции
 
-Если `--projection` не передан:
+Для `--space spherical --dim n` по умолчанию выбраны `--algo random --initial-placement random --borderPolicy default --projection orthogonal`. Другие сочетания отклоняются до чтения stdin. Допускается $n \ge 1$, а размерность рисунка ограничена $n+1$.
+
+Если `--projection` не передан в остальных пространствах:
 
 1. Если `space == "hyperbolic"`, `dimension == 2`, `finalDimension == 2`, выбирается `poincare`.
 2. Иначе если `dimension > finalDimension`, выбирается `orthogonal`.
 3. Иначе выбирается `identity`.
 
-Важно: `identity` и `orthogonal` сейчас принимают только Euclidean space. Поэтому `--space hyperbolic --dim 3 --2d` без явной проекции выберет `orthogonal` и упадет уже в [[09_Projections|проекциях]].
+Для `--space hyperbolic --dim 3 --2d` нужно явно выбрать поддерживаемую [[09_Projections|проекцию]]. Автоматически выбранная `orthogonal` поддерживает только евклидово пространство и сферу.
 
 Для визуализации `H^n` в 2D Klein проекция задаётся явно:
 
@@ -110,7 +112,6 @@ printf '\n\n' | ./build/graph_drawing --graph LargeGraph --algo far --space hype
 
 ## Текущие CLI-несоответствия
 
-- `spherical` есть в списке config, но `createSpace` его не создает.
 - `--FS` не принимает несколько отдельных argv-токенов.
 - `Makefile run-test` использует устаревшую проекцию `euclidean`.
 

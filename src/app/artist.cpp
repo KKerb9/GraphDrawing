@@ -29,13 +29,13 @@ int main(int argc, char** argv) {
                 SpacePtr space = createSpace(cfg.spaceName, cfg.dimension);
                 BorderPolicyPtr borderPolicy = createBorderPolicy(
                         cfg.borderPolicyName,
-                        cfg.dimension,
+                        space->dimension(),
                         cfg.seed
                 );
 
                 ProjectionPtr proj = createProjection(cfg.projectionName, cfg.seed, cfg.cameraCandidates);
 
-                Embedding emb(graph, cfg.dimension);
+                Embedding emb(graph, space->dimension());
 
                 InitialPlacementStrategyPtr init = createInitialPlacementStrategy(cfg.initialPlacementName);
                 init->computeInitial(emb, *space, *borderPolicy);
